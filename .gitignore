@@ -1,0 +1,44 @@
+# R session and targets state
+.Rhistory
+.RData
+.Rproj.user/
+_targets/
+reproducible/_targets/
+reproducible/renv/library/
+
+# Credentials and tokens
+.secrets/
+*.json.key
+*token*.rds
+.httr-oauth
+gargle-oauth/
+.Renviron
+
+# Data, caches and generated outputs (kept in the private Drive project)
+data/
+raw/
+processed/
+outputs/
+reports/
+cache/
+*.zip
+*.tif
+*.tiff
+*.bil
+*.gpkg
+*.geojson
+*.shp
+*.shx
+*.dbf
+*.prj
+*.xlsx
+*.parquet
+*.rds
+
+# Evidence: only decision records and checksums are public
+reproducible/evidence/*
+!reproducible/evidence/README.md
+!reproducible/evidence/*.csv.sha256
+
+# Notebook checkpoints
+.ipynb_checkpoints/

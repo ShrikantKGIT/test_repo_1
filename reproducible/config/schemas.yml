@@ -1,0 +1,206 @@
+# Table contracts shared by all modules.
+# type: chr | int | dbl | lgl | date | datetime | geom. Every table is written with a manifest row (see manifest_entry).
+# Columns marked "from" name the original artifact whose header defined the contract.
+
+schema_version: 1
+
+conventions:
+  identifiers: character, never numeric (leading zeros preserved)
+  missing: NA only where nullable is true; keys are never NA
+  spatial: geometry stored in GeoPackage; CSV tables carry latitude/longitude in EPSG:4326
+  ordering: rows written sorted by primary key
+
+tables:
+
+  manifest_entry:
+    module: 02_utils
+    key: [artifact_id]
+    columns:
+      artifact_id: chr
+      path: chr
+      sha256: chr
+      bytes: dbl
+      rows: int
+      schema: chr
+      profile: chr
+      inputs: chr              # semicolon-separated artifact_ids
+      created_utc: datetime
+      code_version: chr        # git commit of the destination repository
+
+  qa_check:
+    module: 02_utils
+    key: [stage, check]
+    columns: {stage: chr, check: chr, value: dbl, expected: chr, status: chr, note: chr}
+    status_values: [PASS, FAIL, INFO, PENDING]
+
+  acquisition_record:
+    module: 03_acquire
+    key: [source_id, request_id]
+    columns:
+      source_id: chr           # config/sources.csv
+      request_id: chr
+      url: chr
+      query: chr
+      retrieved_utc: datetime
+      http_status: int
+      file: chr
+      bytes: dbl
+      sha256: chr
+      upstream_checksum: {type: chr, nullable: true}
+      upstream_version: {type: chr, nullable: true}
+      status: chr              # ok | cached | failed
+
+  facility:
+    module: 04_facilities
+    key: [id_system, facility_id]
+    columns:
+      id_system: chr           # TRI | FRS | source-specific
+      facility_id: chr
+      frs_registry_id: {type: chr, nullable: true}
+      name: chr
+      address: {type: chr, nullable: true}
+      city: {type: chr, nullable: true}
+      state: chr
+      zip: {type: chr, nullable: true}
+      county_geoid: {type: chr, nullable: true}
+      latitude: dbl
+      longitude: dbl
+      registry_year: {type: int, nullable: true}
+      source_id: chr
+    from: [nc_tri_facility_fips_2022.csv, frs_tx_20261104.csv]
+
+  hazard_feature_source:
+    module: 04_facilities
+    key: [source_id, record_id]
+    columns: {source_id: chr, record_id: chr, name: chr, category: chr, status: {type: chr, nullable: true}, county_geoid: {type: chr, nullable: true}, geom: geom, snapshot: chr}
+    note: one generic layer contract for MRDS, AFO, Superfund, Brownfields, NPDES, RMP, substations and hospitals
+
+  incident:
+    module: 05_incidents
+    key: [incident_id]
+    columns:
+      incident_id: chr
+      source: chr              # NRC | TCEQ_SPILL | TCEQ_AIR
+      report_year: int
+      incident_date: {type: date, nullable: true}
+      state: {type: chr, nullable: true}
+      city: {type: chr, nullable: true}
+      address: {type: chr, nullable: true}
+      zip: {type: chr, nullable: true}
+      latitude: {type: dbl, nullable: true}
+      longitude: {type: dbl, nullable: true}
+      responsible_party: {type: chr, nullable: true}
+      description: {type: chr, nullable: true}
+      potential_flag: {type: chr, nullable: true}
+      regulated_entity: {type: chr, nullable: true}   # TCEQ RN
+    from: [national_incidents.csv, tceq_spills_full.csv]
+
+  incident_material:
+    module: 05_incidents
+    key: [incident_id, material_seq]
+    columns: {incident_id: chr, material_seq: int, material: chr, cas: {type: chr, nullable: true}, quantity: {type: dbl, nullable: true}, unit: {type: chr, nullable: true}}
+
+  storm_track:
+    module: 06_storms
+    key: [storm_id, datetime_utc, record_id]
+    columns: {storm_id: chr, datetime_utc: datetime, record_id: {type: chr, nullable: true}, status: chr, latitude: dbl, longitude: dbl, wind_kt: {type: dbl, nullable: true}, pressure_mb: {type: dbl, nullable: true}, radii_kt: {type: chr, nullable: true}}
+    from: [recent_tracks.csv, ian_track_2022.csv]
+
+  storm_catalog:
+    module: 06_storms
+    key: [storm_id]
+    columns: {storm_id: chr, year: int, name: chr, start_date: date, end_date: date, max_wind_kt: dbl, min_distance_km: dbl, landfalls: int, hurricane: lgl}
+    from: [storm_study.csv]
+
+  facility_buffer_features:
+    module: 08_proximity
+    key: [facility_id, buffer_m]
+    columns: {facility_id: chr, buffer_m: int, source_id: chr, count_within: int, any_within: lgl, inside_count: int, nearest_distance_m: dbl, nearest_record_id: {type: chr, nullable: true}}
+    invariants: [count_within nondecreasing in buffer_m, one row per facility per configured buffer]
+    from: [nc_hazardgraph_features_2022.csv]
+
+  facility_storm_environment:
+    module: 09_exposure
+    key: [facility_id, storm_id]
+    columns:
+      facility_id: chr
+      storm_id: chr
+      min_track_km: dbl
+      vmax_sust: dbl            # m/s
+      vmax_gust: dbl
+      land: lgl
+      total_rain_mm: {type: dbl, nullable: true}
+      max_daily_rain_mm: {type: dbl, nullable: true}
+      rain_complete: lgl
+      flood_zone: {type: chr, nullable: true}
+      sfha: {type: lgl, nullable: true}
+      population_1km: dbl
+      census_year: int
+      tri_reporter: lgl
+      tri_year: int
+      rmp: {type: lgl, nullable: true}
+    from: [environment_all_storms.csv, wind_harvey_qc.csv, rain_harvey.csv, flood_harvey.csv, population_harvey.csv, industry_harvey.csv]
+
+  incident_facility_option:
+    module: 10_matching
+    key: [incident_id, facility_id, storm_id, method, target_storm]
+    columns: {incident_id: chr, facility_id: chr, storm_id: chr, method: chr, incident_date: date, storm_start: date, storm_end: date, target_storm: chr, in_target_population: lgl, eligible_exposure: lgl, D: int, contributes: lgl, contribution_num: int, contribution_den: int}
+    note: contribution stored as an exact fraction; the original stored floating 1/(1+D)
+    from: [history_scoring_options.csv]
+
+  incident_storm_attribution:
+    module: 10_matching
+    key: [incident_id, storm_id, method]
+    columns: {incident_id: chr, storm_id: chr, method: chr, n_storms: int, evidence: chr}
+    from: [attribution_final.csv]
+
+  exposure_denominator:
+    module: 11_historical
+    key: [facility_id, target_storm]
+    columns: {facility_id: chr, target_storm: chr, D: int}
+    from: [history_denominators.csv]
+
+  priority:
+    module: 12_scoring
+    key: [target_storm, facility_id, formulation, weighting]
+    columns: {target_storm: chr, facility_id: chr, formulation: chr, weighting: chr, W: dbl, R: dbl, C: dbl, P: dbl, E_num: int, E_den: int, L_min: chr, L_nom: chr, L_max: chr, D: int, min_track_km: dbl}
+    note: E and L kept as exact rationals (character "num/den") for certification; dbl copies allowed for reporting
+    from: [priority_priority.csv]
+
+  assignment_option:
+    module: 13_certification
+    key: [target_storm, incident_id, facility_id]
+    columns: {target_storm: chr, incident_id: chr, facility_id: chr, contribution: chr, component: int}
+    from: [optimization_graph_options.csv]
+
+  certification:
+    module: 13_certification
+    key: [target_storm, facility_id, formulation, weighting, k]
+    columns: {target_storm: chr, facility_id: chr, formulation: chr, weighting: chr, k: int, environmental_rank: int, nominal_rank: int, lower_rank: int, upper_rank: int, class: chr, method: chr}
+    class_values: [guaranteed, dependent, outside]
+    from: [integer_cert.csv, release_cert.csv]
+
+  turnover_result:
+    module: 14_turnover
+    key: [target_storm, formulation, k]
+    columns: {target_storm: chr, formulation: chr, k: int, guaranteed: int, certified_upper_bound: int, exact_maximum_turnover: int, bound_attained: lgl, feasible_cutoffs: int}
+    from: [final_turnover_probability.csv]
+
+  turnover_witness:
+    module: 14_turnover
+    key: [target_storm, formulation, scenario, rank]
+    columns: {target_storm: chr, formulation: chr, scenario: chr, rank: int, facility_id: chr}
+    from: [final_integer_turnover_witness.csv, final_both_formulations_rankings.csv]
+
+  validation_metric:
+    module: 15_validation
+    key: [scope, target_storm, method, k]
+    columns: {scope: chr, target_storm: chr, method: chr, k: int, positives: int, hits: int, recall: dbl, median_rank: dbl}
+    from: [final_multistorm_validation.csv, final_validation_by_storm.csv]
+
+  benchmark_review:
+    module: evidence
+    key: [review_id]
+    columns: {review_id: chr, incident_id: chr, reviewer: chr, review_date: date, verified_registry_id: {type: chr, nullable: true}, verified_facility_name: {type: chr, nullable: true}, decision: chr, evidence_url: {type: chr, nullable: true}, evidence_sha256: {type: chr, nullable: true}, notes: {type: chr, nullable: true}}
+    decision_values: [Verified, Probable, Unresolved, Nonindustrial]
+    from: [benchmark_verification_cumulative_v7.csv]

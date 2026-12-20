@@ -1,0 +1,51 @@
+component,source,version_or_pin,used_in_original,destination_modules,in_runtime_archive,status_note
+amadeus,GitHub NIEHS/amadeus,commit 308b153ce2a094ae6b1b5ca9b4e0e12b14dbb84d (installer output 2026-12-19); installer pins NULL (main),scripts 01; installer,03_acquire;04_facilities,yes,pin commit in config; record in lockfile
+targets,CRAN,,_targets.R; runner,_targets.R;run.R,yes,required
+googledrive,CRAN,,all Drive I/O,03_acquire,yes,required; OAuth token must never be committed
+sf,CRAN,,scripts 02-41; research log,02_utils;07_environment;08_proximity;09_exposure,yes,required
+terra,CRAN,,"scripts 02,14; research log PRISM extraction",07_environment;09_exposure,yes,required
+readr,CRAN,,scripts; research log,all,yes,required
+dplyr,CRAN,,research log,all,yes,required
+tidyr,CRAN,,research log,10_matching;15_validation,yes,required
+ggplot2,CRAN,,"scripts 10,13,39,42-46; research log figures",18_reporting,yes,required
+tidyselect,CRAN,,runner; research log,run.R,yes,required
+lpSolve,CRAN,,"research log cells 296,304 (integer programming rank bounds)",16_solver_verification,yes,required for independent solver benchmark
+units,CRAN,,research log cell 194,06_storms,yes,required
+exactextractr,CRAN,,installer only (no call found in code),07_environment,yes,candidate for CDL/raster zonal statistics
+jsonlite,CRAN,,scripts 20-36 ArcGIS readers; research log,03_acquire,not in installer package list,verify presence in runtime archive
+xml2,CRAN,,script 48 NRC index scrape; research log cell 74,03_acquire,not in installer package list,verify presence in runtime archive
+httr,CRAN,,research log TCEQ/ASOS requests,03_acquire,not in installer package list,not in installer list; verify
+readxl,CRAN,,script 47-48; research log NRC workbooks,05_incidents,not in installer package list,not in installer list; verify
+stringdist,CRAN,,research log cell 118 (registry ranking),10_matching,not in installer package list,installed ad hoc; not in installer list
+stringr,CRAN,,research log cell 212,10_matching,not in installer package list,not in installer list; verify
+igraph,CRAN,,"research log cells 204-206,294 (components)",13_certification,not in installer package list,not in installer list; verify
+RANN,CRAN,,"research log cells 198,240,268,288 (nearest neighbour)",09_exposure;11_historical,not in installer package list,installed ad hoc
+geosphere,CRAN,,research log cell 186 (great-circle distance),06_storms;10_matching,not in installer package list,installed ad hoc
+gmp,CRAN,,research log cells 355-356 (exact rational arithmetic),13_certification;16_solver_verification;17_sensitivity,not in installer package list,installed ad hoc
+prism,CRAN,,"research log cells 250,270 (PRISM daily precipitation)",03_acquire;07_environment,not in installer package list,installed ad hoc
+stormwindmodel,GitHub geanders/stormwindmodel,0.1.5.9 (printed in research log cell 238); installed from default branch,"research log cells 238-248,268",09_exposure,not in installer package list,pin a commit
+remotes,CRAN,,research log (GitHub installs),01_setup,not in installer package list,setup only
+foreign,R recommended,,research log cell 278 (DBF attributes),07_environment,base,ships with R
+ranger,CRAN,,research log cell 202 (random forest),none,not in installer package list,obsolete experiment
+pROC,CRAN,,research log cell 202,none,not in installer package list,obsolete experiment
+PRROC,CRAN,,research log cell 202,none,not in installer package list,obsolete experiment
+rvest,CRAN,,HazardGraph_Data notebook only,none,not in installer package list,superseded notebook
+tidyverse,CRAN,,HazardGraph_Data notebook only,none,not in installer package list,superseded notebook
+Rdpack,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+abind,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+archive,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+checkmate,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+classInt,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+collapse,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+e1071,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+mori,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+pkgconfig,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+proxy,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+s2,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+sftime,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+stars,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+wk,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
+R,system,4.6.2 (installer output),Colab R runtime,01_setup,runtime,Colab runtime changed on 2026-12-18; archive built for this version
+Ubuntu,system,24.04.5 LTS noble (installer output),Colab VM,01_setup,runtime,Posit binary repository must match codename
+GDAL,system,3.8.4 (installer output),libgdal-dev,01_setup,runtime,"plus libgeos-dev, libproj-dev, libudunits2-dev, libsqlite3-dev, libarchive-dev, libssl-dev, libcurl4-openssl-dev, libxml2-dev, gfortran, cmake"
+colab_r_libraries.zip,Drive Colab_R_libraries,"249033753 bytes, modified 2026-12-19T03:22:56Z; 178 packages archived; checksum pending (exceeds transfer limit)",runner; bootstrap,01_setup,runtime archive,contains hazardgraph_manifest.rds with R/OS/package versions; read it before generating renv.lock

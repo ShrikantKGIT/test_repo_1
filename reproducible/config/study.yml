@@ -1,0 +1,193 @@
+# HazardGraph study configuration.
+# universal: assumptions shared by every profile. profiles: experiment-specific settings.
+# Values reproduce the original research settings found in the baseline sources
+# (revak18/Hurricane_Risk_Assessment@83ebfd97c710eb43022cd9fdcbf789b959c0cf3e, Drive scripts and research log).
+# Status markers: confirmed = read from original code; to_confirm = inferred or not recorded in the original work.
+
+schema_version: 1
+
+universal:
+  baseline_commit: 83ebfd97c710eb43022cd9fdcbf789b959c0cf3e
+  drive_project: Science_Fair/ScienceFairProject2027/HazardGraph
+  crs:
+    projected_epsg: 5070          # NAD83 / Conus Albers; all buffers and areas
+    geographic_epsg: 4326         # inputs and outputs carrying latitude/longitude
+  units:
+    proximity_distance: m
+    storm_distance: km
+    wind_speed: m/s               # knots converted with 0.514444
+    rainfall: mm
+    population: persons
+    release_mass: lb              # TRI on-site plus off-site, not toxicity weighted
+  geodesy:
+    earth_mean_radius_km: 6371    # chord-to-arc conversion used 12742 = 2 * 6371
+  time:
+    calendar: UTC
+    date_format: ISO 8601
+    storm_window: first to last HURDAT2 fix date of the storm
+    historical_cutoff: target storm window start
+    historical_admissibility: incident_date < cutoff and contributing storm end < cutoff and contributing storm != target storm
+    tri_reporting_year_rule: storm year minus 1 when the storm starts on or after 07-01, otherwise minus 2
+    population_vintage: {"2000": [2004, 2008], "2010": [2017, 2020], "2020": [2021, 2024]}
+  ranking:
+    direction: descending score
+    tie_break: facility identifier ascending, radix (C-locale) order
+    arithmetic: integer-exact or exact rational comparison for certification; floating point only for display
+  identity:
+    nc_facility_key: tri_facility_id (character)
+    tx_facility_key: REGISTRY_ID (EPA FRS, character)
+    incident_key: incident_id (NRC SEQNOS-derived, character)
+    storm_key: HURDAT2 storm_id (e.g. AL092017)
+  missing_data:
+    keys: never missing; abort
+    failed_acquisition: recorded as failure, never converted to zero counts
+    facility_without_complete_exposure: excluded from scoring with a recorded reason
+    unmatched_incident: retained with zero candidates; never forced to a facility
+  semantics:
+    nrc_reports: initial notifications and allegations, not confirmed releases
+    mrds_records: mineral deposit records, not active mines
+    screening_scores: priority screening indices, not risk estimates
+  random_seed: 2027
+  regression_tolerance:
+    counts: 0
+    scores: 0                     # integer-exact outputs must match exactly
+    floating_summaries: 1.0e-12
+
+profiles:
+
+  nc_ian_2022:
+    description: North Carolina TRI facilities, Hurricane Ian (2022) screening prototype and statewide features
+    state_abbr: NC
+    state_fips: "37"
+    year: 2022
+    storm_id: AL092022
+    facility_universe: TRI 2022 reporters in NC with valid coordinates
+    expected_facilities: 776
+    prototype_region_county_fips: "37119"       # Mecklenburg; region filter, not a separate code path
+    prototype_city: CHARLOTTE
+    buffers_m: [300, 500, 1000]
+    storm_corridor_miles: 100
+    wind_radii_kt: [34, 50, 64]
+    cdl:
+      year: 2022
+      crop_margin_extra_m: 500                   # crop = max(buffers_m) + 500
+      region: prototype county only               # statewide CDL pending
+    source_snapshots:
+      access_date: "20260914"                     # snapshot used by the statewide build
+      sources: [SRC08, SRC09, SRC10, SRC11, SRC12, SRC13, SRC14, SRC06]
+    scoring:
+      screening: ian_screening_score
+      context: ian_context_score_equal
+      inventory_sources: [mrds, brownfields, wastewater, rmp, afo, superfund]
+      release_magnitude: separate analysis, excluded from composite
+    regression_reference_groups: [nc_ian_prototype, nc_statewide_features]
+
+  tx_harvey_2017:
+    description: Hurricane Harvey environmental reconstruction for Texas FRS facilities
+    state_abbr: TX
+    state_fips: "48"
+    storm_id: AL092017
+    facility_universe: FRS TX registry entries with registry year <= storm year within max_track_distance_km
+    expected_facilities: 74440                     # facilities with complete rainfall in scoring outputs; environment tables hold 74443 rows
+    max_track_distance_km: 200
+    wind:
+      model: stormwindmodel
+      land_sea: stormwindmodel::check_over_land
+      validation_asos_stations: [CRP, RKP, PSX, PKV, NGP, RAS, HOU, VCT, IAH, GLS]
+      validation_window_utc: ["2017-08-17", "2017-09-04"]
+      sticknet_validation: excluded_until_sourced  # evidence EV03
+    rainfall:
+      product: PRISM daily ppt 4km
+      dates: ["2017-08-25", "2017-09-01"]
+    flood:
+      product: FEMA NFHL county S_FLD_HAZ_AR
+      counties: all Texas counties containing profile facilities
+    population_radius_m: 1000
+    population_method: full population of blocks intersecting the buffer (no areal weighting)
+    regression_reference_groups: [harvey_environment]
+
+  tx_12_storms:
+    description: Twelve Texas storms, historical evidence, certified priorities, turnover and external validation
+    state_abbr: TX
+    storms:
+      - {id: AL092004, name: IVAN}
+      - {id: AL182005, name: RITA}
+      - {id: AL092007, name: HUMBERTO}
+      - {id: AL072008, name: GUSTAV}
+      - {id: AL092008, name: IKE}
+      - {id: AL092017, name: HARVEY}
+      - {id: AL112019, name: IMELDA}
+      - {id: AL132020, name: LAURA}
+      - {id: AL262020, name: DELTA}
+      - {id: AL142021, name: NICHOLAS}
+      - {id: AL092023, name: HAROLD}
+      - {id: AL022024, name: BERYL}
+    storm_selection_rule: storms with at least one TCEQ air emission positive  # outcome-dependent; to_confirm
+    development_storm: AL092017
+    expected_facility_storm_rows: 535261
+    max_track_distance_km: 200
+    historical:
+      earliest_storm_start: "2004-01-01"
+      exposure_radius_km: 200
+      contribution_weightings:
+        original: 1/(1+D)
+        unweighted: 1
+        inverse_exposure: 1/D
+        inverse_square_root: 1/sqrt(D)
+      primary_weighting: original
+      beta: 1
+    formulations:
+      consequence: E = (W + R + C + P) / 4
+      release: E = (W + R + C) / 3
+      W: within-storm percent rank of modeled maximum sustained wind
+      R: within-storm percent rank of storm total rainfall
+      C: TRI reporter indicator for the reporting year
+      P: within-storm percent rank of population within 1 km
+      priority: S = E + beta * L
+      L_variants: [L_min, L_nom, L_max]
+    comparators: [environmental, hazardgraph, release_environmental, release_hazardgraph, conservative, industrial, physical, distance, wind, rainfall]
+    inspection_budgets: [50, 500]
+    budget_sensitivity: [10, 25, 50, 100, 250, 500]
+    policies: [nominal, certified_first, worst_bound_first]
+    validation_scopes: [all_storms, non_harvey, non_harvey_no_nrc_overlap, non_harvey_nrc_overlap]
+    outcome_set:
+      source: SRC20
+      expected_positive_pairs: 132
+      expected_nrc_overlap_pairs: 49
+      verification_status: pending                 # evidence EV02
+    monte_carlo_samples: [100, 1000, 5000]
+    turnover_scenarios: 5000
+    bootstrap_replicates: 10000
+    bootstrap_unit: storm cluster
+    regression_reference_groups: [texas_12_storm_environment, historical_scoring, exact_rank_certification, exact_inspection_turnover, historical_weighting_sensitivity, external_validation, statistics_and_publication]
+
+  nrc_national_2004_2025:
+    description: National Response Center annual workbooks, screening, facility matching and storm attribution
+    years: [2004, 2025]
+    workbook_url_pattern: https://nrc.uscg.mil/FOIAFiles/CY{yy}.xlsx
+    storm_catalog_years: [2004, 2025]
+    expected_workbooks: 22
+    expected_reports: 597546
+    expected_national_candidates: 3075
+    expected_candidate_storms: 144
+    pilot_states: [FL, LA, NC, NJ, NY, TX]
+    expected_pilot_incidents: 2520
+    frs_inventory_states: [FL, LA, NC, NJ, NY, TX]
+    benchmark:
+      size: 150
+      seed: 2027
+      design: stratified by state and match class (Unique, Ambiguous, Unmatched)
+      allocation:
+        FL: {Unique: 8, Ambiguous: 8, Unmatched: 9}
+        LA: {Unique: 8, Ambiguous: 9, Unmatched: 8}
+        NC: {Unique: 9, Ambiguous: 8, Unmatched: 8}
+        NJ: {Unique: 8, Ambiguous: 8, Unmatched: 9}
+        NY: {Unique: 8, Ambiguous: 9, Unmatched: 8}
+        TX: {Unique: 9, Ambiguous: 8, Unmatched: 8}
+      label_status: pending human review          # evidence EV01
+    matching:
+      address_similarity_threshold: 0.90          # provisional, selected against EV01 labels
+      threshold_grid: [0.85, 0.99, 0.01]
+    attribution:
+      distance_thresholds_km: [50, 100, 150, 200, 300, 500]
+    regression_reference_groups: [nrc_national_processing, facility_storm_association]

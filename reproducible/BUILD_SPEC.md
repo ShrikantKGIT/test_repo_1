@@ -1,0 +1,184 @@
+# HazardGraph reproducible pipeline: build specification
+
+Status: **Phase 1 complete (specification and inventory only).** No R module, `_targets.R`, `run.R`, test script or notebook has been implemented. Nothing in this repository has been executed, and no scientific result has been reproduced yet.
+
+## 1. Research baseline
+
+| Item | Value |
+| --- | --- |
+| Source repository | `revak18/Hurricane_Risk_Assessment` |
+| Baseline commit | `83ebfd97c710eb43022cd9fdcbf789b959c0cf3e` (2026-12-19 17:54:53 -0500) |
+| Drive project | `Science_Fair/ScienceFairProject2027/HazardGraph` |
+| Drive inventory date | 2026-12-19 (910 files, 73 folders, 4.24 GB; three illustration images in the project root are not research artifacts and are excluded) |
+| Original code | 44 GitHub R files, 7 Drive-only R scripts, 2 archived Drive scripts, 4 notebooks |
+| Latest research results | `Amadeus_Cloud_Downloads/processed/historical_evidence/`, last modified 2026-12-19 16:59 UTC |
+
+Inventories: `manifests/source_inventory.csv` (code, with sha256), `manifests/drive_inventory.csv` (all Drive files, metadata only), `manifests/regression_references.csv` (frozen references), `manifests/coverage.csv` (capability mapping), `manifests/dependencies.csv`, `manifests/evidence_register.csv`, `config/sources.csv`.
+
+## 2. Mandatory requirements
+
+1. Do not modify, delete, move or overwrite any existing files in the original GitHub repository or Google Drive project.
+2. Create the new implementation exclusively in the destination repository.
+3. Every piece of data, transformation, calculation, matching decision, comparison, experiment, statistical analysis, mathematical result, research table and figure must be reproducible.
+4. During research development, several searches, comparisons and analyses were performed by an LLM. Identify these wherever possible and reconstruct them using verifiable source data and programmatic procedures.
+5. LLM-generated factual claims must not be treated as scientific evidence. Do not fabricate data, sources, matching decisions or validation results. Where independent human verification is necessary, preserve the original evidence, documented decisions and acceptance criteria as versioned research inputs.
+6. Every external dataset must have traceable provenance: source organization, URL or API, query parameters, dataset version, temporal coverage, acquisition date, schema and content checksum.
+7. Existing processed datasets and research results can be used as regression references, but must not silently substitute for reproducible upstream processing.
+8. Preserve all scientifically meaningful research capabilities. Distinguish obsolete experiments from authoritative implementations. Document any decision not to migrate an existing analysis.
+9. Make the software parameter-driven. Changing the hurricane, state, year, geographic region, scoring weight, buffer distance, threshold or inspection budget must not require rewriting scientific code.
+10. Minimize script count and source lines through reusable functions. Do not create separate scripts for individual storms, years, datasets or experimental scenarios.
+11. Keep scripts compact and human-readable. Use exactly one concise comment at the beginning of each logical segment and one concise completion statement per major processing stage. Avoid decorative separators, verbose comments, unnecessary variables, repeated imports and duplicated functions.
+12. Do not sacrifice scientific correctness, meaningful QA checks, source-specific logic, exact numerical computation or mathematical guarantees to reduce code length.
+13. Use targets to manage genuine computational dependencies, not simply to execute numbered scripts sequentially.
+14. Do not claim successful execution, scientific verification or reproducibility unless it has actually been demonstrated.
+15. The destination repository is public. Do not commit credentials, tokens, private Google Drive contents, sensitive evidence or restricted data.
+
+Additional build rules for this repository:
+
+- All scripts run in the Google Colab R runtime restored from `Colab_R_libraries/colab_r_libraries.zip`, built by `AMADEUS_INSTALLER_for_R_runtime.ipynb` (cells 2-5).
+- Code, comments and documentation in this repository carry no tool or generator attribution.
+- 21 R scripts in total (18 modules, `_targets.R`, `run.R`, `tests/test_pipeline.R`). Any additional R script needs a documented technical or scientific reason in this file.
+
+## 3. Destination structure
+
+```
+reproducible/
+  _targets.R  run.R  README.md  BUILD_SPEC.md  renv.lock (generated in Phase 2 from the verified runtime)
+  config/      study.yml  sources.csv  schemas.yml
+  R/           01_setup.R ... 18_reporting.R
+  tests/       test_pipeline.R
+  evidence/    versioned human-verification inputs (public-safe only; see section 9)
+  manifests/   coverage, inventories, references, dependencies, evidence register
+  HazardGraph_run.ipynb
+```
+
+## 4. Authoritative methodology (latest, 2026-12-19)
+
+The latest research results come from research log cells 337-356 and the inputs they read. These define the methods the new pipeline must reproduce first.
+
+- **Facility universe (Texas).** EPA FRS Texas registry entries with a registry year no later than the storm year and a minimum track distance of 200 km or less. There are 535,261 facility-storm rows across 12 storms.
+- **Environmental score.** Within each storm, W, R and P are percent ranks of modeled maximum sustained wind (stormwindmodel), PRISM storm-total rainfall and population within 1 km. C is TRI reporter status for the storm's TRI year. The consequence formulation is E = (W+R+C+P)/4. The release formulation is E = (W+R+C)/3.
+- **Historical evidence.** NRC incidents are matched to FRS facilities and attributed to earlier storms. An incident is admissible only when it occurred before the target storm and its storm ended before the target storm. Each assignment option contributes w(D), where D counts the facility's prior storm exposures within 200 km. The original weighting is w = 1/(1+D). The alternatives are 1, 1/D and 1/sqrt(D). L_min, L_nom and L_max are the attainable lower, nominal and upper historical scores.
+- **Priority.** S = E + beta·L with beta = 1. Ranks are descending, with ties broken by REGISTRY_ID in radix order.
+- **Certification.** The incident-facility assignment graph is decomposed into components, and attainable component states are enumerated with integer-exact scores. Each facility gets exact lower and upper ranks and is classed guaranteed, dependent or outside for k = 50 and k = 500. Brute-force checks cover small components. Exact rational or algebraic comparison is used where scores involve 1/sqrt(D).
+- **Turnover.** The exact worst-case top-50 turnover is computed by component dynamic programming over feasible cutoffs, with witness assignments. The probability that the maximum is attained comes from probability-weighted state enumeration.
+- **Validation.** The outcome set is 132 TCEQ air-emission event facility-storm pairs, 49 of which overlap NRC records. The pipeline reports recall@50 and @500 for ten ranking methods across all storms, the 11 non-Harvey storms and the NRC-overlap strata. It also runs three inspection policies (Nominal, Certified-first, Worst-bound-first), exact sign and sign-flip tests, a storm-cluster bootstrap (10,000 replicates, seed 2027), leave-one-storm-out runs and budget sensitivity (10-500).
+- **North Carolina prototype.** 776 NC TRI facilities × 3 buffers (300/500/1000 m) are joined with eight source families and Hurricane Ian screening. The screening scores from script 42 remain screening indices.
+
+Superseded methods are kept in `coverage.csv` with `migration_status = superseded`. They include the floating-point exact-rank results (cells 294-300), the Harvey-only environmental score (cells 260-266), the first figure set (cells 318-321) and the Harvey DP stages whose intermediate files were never saved to Drive.
+
+## 5. Module responsibilities and implementation contracts
+
+All functions take explicit arguments (a profile list from `config/study.yml` and upstream artifacts) and return either a data frame that matches a `config/schemas.yml` contract or a path with a manifest entry. No function reads global state, Drive folder IDs or hard-coded storm, state or year values. Prefix `hg_` is reserved for package-level functions.
+
+| Module | Responsibility | Core interfaces (contract) | Inputs → outputs (schemas) |
+| --- | --- | --- | --- |
+| 01_setup | Runtime verification, package and system dependency checks, configuration loading | `hg_config(path, profile)`; `hg_runtime_check(manifest_rds)`; `hg_paths(profile)` | study.yml, runtime manifest → validated profile list, runtime report |
+| 02_utils | File I/O with schema validation, checksums, manifests, QA tables, normalisation, ranking, geodesy | `hg_read(path, schema)`; `hg_write(x, path, schema, inputs)`; `hg_sha256(path)`; `hg_qa(stage, checks)`; `hg_norm_name()`, `hg_norm_address()`, `hg_norm_company()`; `hg_rank(score, id)`; `hg_gc_km(lat1, lon1, lat2, lon2)` | any → manifest_entry, qa_check |
+| 03_acquire | Generic acquisition with paging, retries, caching, integrity checks and Drive synchronisation | `hg_acquire(source_id, params, cache)`; `hg_arcgis(url, where, out_sr)`; `hg_socrata(dataset, query)`; `hg_index_links(url, pattern)`; `hg_drive_get(path, dest)`; `hg_drive_put(path, folder)` | sources.csv → acquisition_record + raw files |
+| 04_facilities | Facility and hazard inventories, historical TRI, chemical flags, regulatory identifiers | `hg_tri_facilities(raw, profile)`; `hg_frs_inventory(raw, states)`; `hg_program_links(frs, programs)`; `hg_tri_history(raw, years)`; `hg_hazard_layer(source_id, raw, region)` | raw → facility, hazard_feature_source |
+| 05_incidents | NRC and TCEQ intake, update-chain reconciliation, materials and screening | `hg_nrc_load(workbook)`; `hg_nrc_reconcile(x)`; `hg_nrc_materials(x)`; `hg_nrc_screen(x, rules)`; `hg_tceq_spills(raw)`; `hg_tceq_air(raw)` | raw → incident, incident_material |
+| 06_storms | HURDAT2 parsing, catalogs, windows, wind radii, observations, storm eligibility | `hg_hurdat2(file)`; `hg_storm_catalog(tracks, years)`; `hg_storm_windows(tracks)`; `hg_state_exposure(tracks, states)`; `hg_radii_exposure(track, points)`; `hg_wind_obs(source, stations, window)` | raw → storm_track, storm_catalog |
+| 07_environment | Census geography and population blocks, rainfall rasters, flood zones, land cover | `hg_counties(year, states)`; `hg_blocks(vintage, state)`; `hg_prism(dates)`; `hg_nfhl(counties)`; `hg_cdl(year, region, margin_m)` | raw → spatial layers with provenance |
+| 08_proximity | One generic buffer and proximity engine for all hazard and infrastructure sources | `hg_proximity(points, layer, buffers_m, crs, summarize = list())` | facility, hazard_feature_source → facility_buffer_features |
+| 09_exposure | Facility-storm environmental reconstruction and integration | `hg_wind_field(track, points)`; `hg_rainfall(points, rasters)`; `hg_flood(points, zones)`; `hg_population(points, blocks, radius_m)`; `hg_environment(profile, ...)` | → facility_storm_environment |
+| 10_matching | Incident-facility-storm matching, regulatory crosswalks, candidate recovery, uncertainty and evidence checks | `hg_match(incidents, facilities, methods, thresholds)`; `hg_attribute(incidents, catalog, rules)`; `hg_crosswalk(left, right, keys)`; `hg_benchmark_sample(x, allocation, seed)`; `hg_benchmark_metrics(matches, reviews)` | → incident_facility_option, incident_storm_attribution |
+| 11_historical | Chronological evidence, exposure denominators, admissible assignments | `hg_history_options(options, catalog, targets, cutoff)`; `hg_denominators(exposure, targets, radius_km)`; `hg_contributions(options, weighting)` | → incident_facility_option (with D), exposure_denominator |
+| 12_scoring | All score formulations, environmental indicators, historical weighting, baselines | `hg_environment_score(env, formulation)`; `hg_history_bounds(options)`; `hg_priority(E, L, beta)`; `hg_nc_screening(features, weights)`; `hg_baselines(env)` | → priority |
+| 13_certification | Assignment graphs, component decomposition, exact rank bounds, guaranteed classes | `hg_assignment_graph(options)`; `hg_component_states(component, scale)`; `hg_rank_bounds(priority, graph, targets)`; `hg_certify(bounds, k)` | → assignment_option, certification |
+| 14_turnover | Exact top-k turnover, dynamic programming, cutoffs, witnesses | `hg_cutoffs(states, k)`; `hg_turnover_dp(states, k)`; `hg_turnover_witness(dp)`; `hg_turnover_probability(states, weights)` | → turnover_result, turnover_witness |
+| 15_validation | External evidence, baselines, statistics and inspection policies | `hg_recall(ranks, positives, k)`; `hg_policy(cert, policy, budget)`; `hg_paired_tests(a, b)`; `hg_cluster_bootstrap(x, cluster, B, seed)`; `hg_leakage_audit(options, attribution, catalog)` | → validation_metric |
+| 16_solver_verification | Independent verification: enumeration, exactness, witness replay, solver benchmark, lemma checks | `hg_bruteforce_bounds(component)`; `hg_replay(witness, options)`; `hg_lp_bounds(problem)`; `hg_exact_compare(a, b)`; `hg_lemma_audit(cert, policy)` | → qa_check tables |
+| 17_sensitivity | Weighting, beta, ablation, missing candidates, budgets, leave-one-out, Monte Carlo | `hg_sensitivity(fun, grid)`; `hg_missing_candidates(graph, budgets)`; `hg_monte_carlo(options, n, seed)`; `hg_leave_one_out(results, unit)` | → validation_metric, certification variants |
+| 18_reporting | All tables, figures and QA reports | `hg_table(name, x)`; `hg_figure(name, spec)`; `hg_qa_report(manifests)` | → reports/ files with manifest entries |
+
+Contract rules that apply to every module:
+
+- **Keys.** Primary keys are listed per table in `schemas.yml`. NC work keys facilities by `tri_facility_id`. Texas work keys them by FRS `REGISTRY_ID`. TRI records carry an FRS ID column, which provides the crosswalk between the two.
+- **Spatial.** Buffers, areas and distances use EPSG:5070. Storm-facility distances are great-circle distances in km. Inputs are reprojected explicitly, never assumed.
+- **Temporal.** Dates are UTC calendar dates. Storm windows run from the first to the last HURDAT2 fix. Historical admissibility follows `study.yml: universal.time`.
+- **Missing data.** Follow `study.yml: universal.missing_data`. A failed acquisition stops the dependent target and is never converted to zero.
+- **Exactness.** Certification and turnover use integer or rational arithmetic (`gmp`). Floating point is allowed only for reporting and must be checked against the exact values.
+- **Randomness.** Every stochastic step takes `seed` and replicate counts from the profile.
+
+## 6. Orchestration contracts
+
+- `_targets.R` reads the profile and declares targets per artifact. Dependencies follow data flow (acquisition → inventories → exposure → matching → historical → scoring → certification → turnover → validation → reporting). Drive uploads are a final publication step, not intermediate targets. Per-storm work uses dynamic branching over `profile$storms`.
+- `run.R` takes the arguments `profile`, `targets` (optional subset) and `publish` (logical). It verifies the runtime, authenticates Drive, runs `tar_make(callr_function = NULL)` and writes a run manifest.
+- `tests/test_pipeline.R` holds unit tests (normalisation, ranking tie-break, exact comparison), small-graph brute-force tests for certification and turnover, and regression tests that compare outputs with `manifests/regression_references.csv` at the tolerances in `study.yml`.
+- `HazardGraph_run.ipynb` is a Colab R notebook that restores the runtime, clones this repository and calls `run.R`.
+
+## 7. Frozen regression references
+
+There are 106 artifacts in 12 groups (`manifests/regression_references.csv`). 101 have sha256 checksums, row counts and headers recorded. Five files over 10 MB are still pending: `priority_priority.csv`, `environment_all_storms.csv`, `history_denominators.csv`, `environment_harvey_v2.csv` and `wind_harvey_qc.csv`. Their checksums must be computed in Colab, for example from the Drive `md5Checksum` field or by hashing a downloaded copy.
+
+Headline values recorded in the references, to be reproduced exactly:
+
+| Reference | Value |
+| --- | --- |
+| Statewide NC table | 776 facilities, 2,328 facility-buffer rows, 0 duplicates; 602 within the Ian 100-mile zone |
+| NRC national batch | 22 workbooks (2004-2025), md5 per year; 597,546 reports; 3,075 national candidates; 144 candidate storms; 2,520 pilot incidents |
+| Matching regression (v5) | B1 435, B2 587, B3 resolved 38, B4 458, B5 78, B6 328 |
+| Texas scoring | 535,261 facility-storm rows over 12 storms |
+| Certification, consequence | guaranteed top-50: 456 of 600 (76.0%); top-500: 5,800 of 6,000 (96.7%) |
+| Certification, release | guaranteed top-50: 471 (78.5%); top-500: 5,844 (97.4%) |
+| Harvey turnover | consequence exact maximum 17 = certified bound 17; release exact maximum 11 < bound 12 |
+| External validation, 11 non-Harvey storms | release_hazardgraph recall@50 34.4% (33/96); hazardgraph 16.7%; environmental 9.4%; distance 0% |
+| Weighting sensitivity | certified top-50 under original/inverse exposure/inverse sqrt/unweighted weighting: consequence 456/430/300/294, release 471/453/318/303 |
+
+These values describe the saved artifacts. They become reproduction targets in later phases and are not claims that the pipeline reproduces them.
+
+## 8. Reproducibility gaps (to resolve in later phases)
+
+1. **Unpinned code sources.** The AMADEUS installer resolves `main` (observed commit 308b153). stormwindmodel is installed from the GitHub default branch (0.1.5.9). Pin both commits and generate `renv.lock` from the verified runtime manifest (`hazardgraph_manifest.rds` inside the runtime archive).
+2. **Runtime package gaps.** httr, readxl, stringdist, stringr, igraph, RANN, geosphere, gmp, prism and stormwindmodel are used by the research but absent from the installer package list. Their presence in the 178-package archive must be confirmed.
+3. **Outcome data from an unofficial mirror.** The TCEQ air emission events come from `greg-randall/tceq-air-quality-events` (`main`, unpinned, no checksum). Pin a commit, record checksums and reconcile with official TCEQ records.
+4. **FRS national single file.** It was uploaded manually with no origin URL, release date or checksum. Derived files carry suffix 20261104. Registry year is parsed from a two-digit CREATE_DATE year.
+5. **Snapshot sources.** ArcGIS and Socrata sources are named by access date (`Sys.Date()`). Later snapshots differ in content, for example Brownfields and NPDES. The statewide build uses `access_20260914`. The new pipeline pins snapshot files by checksum and treats refreshes as new versions.
+6. **Missing checksums.** TIGER/cartographic counties, MRDS, CDL, PRISM, NFHL, Census blocks, FRS state file, TCEQ Socrata extracts and ASOS responses were stored without checksums.
+7. **Unsourced or manual data.** The Harvey StickNet values are typed into the notebook (EV03), and there are hand-picked IDs and keyword searches (EV04, EV05).
+8. **Unconfirmed labels.** The 150-case benchmark labels are LLM-assisted preliminary reviews with human review pending (EV01), and the TCEQ review queue is entirely Pending (EV02). Matching metrics and the provisional B8 threshold (0.90) rest on EV01.
+9. **Outcome-dependent storm selection.** The 12-storm cohort consists of storms with at least one TCEQ air positive. Document this as a design choice or replace it with an exposure-based rule.
+10. **Lost intermediates.** Harvey DP stage files (`harvey_dp_*`) and the outputs of Drive scripts 43-47 were written only to the Colab session and are not on Drive.
+11. **Hard-coded state.** Research log cells use Drive file IDs, objects left from earlier cells (`if (!exists(...))`) and hard-coded expected counts. The new modules take these values from configuration and regression references.
+12. **Temporal mismatch.** FEMA NFHL zones are current effective maps rather than storm-year maps, and flood exposure is not part of the 12-storm score E.
+13. **Unchecked format assumptions.** Census 2000 SF1 fixed-width field positions are hard-coded and must be checked against the SF1 technical documentation.
+14. **Uncalibrated miss budgets.** The missing-candidate miss budgets are assumed values with no calibration audit.
+15. **Missing seeds and timing.** Monte Carlo and turnover sampling used seed 2027, but sample sizes are spread across cells. Solver timing columns depend on the machine.
+16. **Drive-only scripts.** Scripts 00_bootstrap and 43-48 exist only on Drive. Their sha256 values are recorded in `source_inventory.csv`.
+17. **Unreviewed documents.** `Research Paper - Initial DRAFT` (2026-11-06), `HazardGraph Project Progress.pdf` and the slide deck have not been checked for claims that need regression or provenance support.
+
+## 9. LLM-dependent and undocumented research activities
+
+`manifests/evidence_register.csv` lists eight items (EV01-EV08) with acceptance criteria. Migration rules:
+
+- LLM-assisted labels and notes are never used as ground truth. They may be kept as historical context in private storage, but metrics are computed only from human-confirmed reviews that follow the `benchmark_review` schema.
+- Evidence files that contain incident narratives, review notes or third-party pages stay in private Drive storage. `evidence/` in this public repository holds only checksums, decision records and acceptance criteria.
+- Analyses requested by external reviews (EV07, EV08) are reproduced programmatically, and their hypotheses and metrics are fixed in `study.yml` before rerunning.
+
+## 10. Software dependencies and runtime
+
+- Colab R kernel `ir`, R 4.6.2, Ubuntu 24.04.5 (noble), GDAL 3.8.4. The runtime changed on 2026-12-18, and the earlier jammy-based archive stopped working.
+- System libraries: libgdal, libgeos, libproj, libudunits2, libsqlite3, libarchive, libssl, libcurl, libxml2, gfortran, cmake.
+- Packages and their status are listed in `manifests/dependencies.csv`. `renv.lock` is not committed in Phase 1. It is generated during environment verification from the restored runtime.
+- Drive access uses `googledrive` with OAuth (`drive_auth(use_oob = TRUE)`). Mounting Drive from the R kernel failed in the original work. Tokens are never written inside the repository.
+
+## 11. Decisions not to migrate
+
+| Capability | Decision | Reason |
+| --- | --- | --- |
+| CAP002 old installer | not migrated | incompatible with the current Colab runtime |
+| CAP041 predictive models (random forest, ROC/PR) | not migrated, pending confirmation | the project scope moved from prediction to certified priorities (2026-12-13/14); results remain listed on Drive |
+| CAP080 archived setup/test scripts | not migrated | smoke tests only |
+| Per-source Mecklenburg scripts (CAP016, CAP017) | folded into generic functions | region becomes a parameter |
+| Superseded research-log methods | not run by default | kept reachable through configuration only where a regression comparison needs them |
+
+## 12. Phase plan
+
+- **Phase 2:** environment verification and `renv.lock`; checksums for files over 10 MB; 01_setup, 02_utils and 03_acquire; acquisition manifests for all sources.
+- **Phase 3:** 04-09 (inventories, incidents, storms, environment, proximity, exposure), with regression against the NC and Harvey references.
+- **Phase 4:** 10-12 (matching, historical, scoring), regression against the NRC, association and historical scoring references, and human review procedures for EV01 and EV02.
+- **Phase 5:** 13-17 (certification, turnover, validation, verification, sensitivity), with exact regression against the 2026-12-19 results.
+- **Phase 6:** 18 reporting, `_targets.R`, `run.R`, the notebook, the full test suite and an end-to-end run report.
+
+A phase is complete only when its tests run in the Colab runtime and the run log and manifests are committed.
