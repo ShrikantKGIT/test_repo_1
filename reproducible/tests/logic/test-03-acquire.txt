@@ -1,0 +1,67 @@
+ctx <- local({ cfg <- hg_config("nc_ian_2022"); list(cfg = cfg, paths = hg_paths(cfg)) })
+test_that("registry covers all 32 sources and reports availability", {
+  s <- hg_sources(); st <- hg_source_status(ctx)
+  expect_equal(nrow(s), 32); expect_equal(sort(st$source_id), sort(s$source_id))
+  expect_true(all(st$frozen_reproduction[st$source_id %in% c("SRC17", "SRC19", "SRC21", "SRC23")] == "unavailable: no registered snapshot"))
+  expect_equal(st$frozen_reproduction[st$source_id == "SRC22"], "available")   # Phase 3 registered the frozen ASOS extract
+})
+test_that("frozen reproduction verifies every checksummed local snapshot", {
+  snap <- hg_snapshots(ctx, FALSE); snap <- snap[!is.na(snap$sha256) | !is.na(snap$md5), ]
+  local <- c(fx("drive"), fx("tceq"))
+  done <- 0
+  for (i in seq_len(nrow(snap))) {
+    f <- snap$file_name[i]; dir <- local[file.exists(file.path(local, f))][1]
+    if (snap$source_id[i] == "SRC20") { dir <- fx("tceq"); f2 <- if (grepl("air", f)) "incidents.csv.zip" else "incident_contaminants.csv.zip"; dir.create(file.path(tempdir(), "s20"), FALSE); file.copy(file.path(dir, f2), file.path(tempdir(), "s20", f), TRUE); dir <- file.path(tempdir(), "s20") }
+    if (is.na(dir) || snap$source_id[i] %in% c("SRC31", "SRC32")) next
+    p <- hg_acquire(ctx, snap$source_id[i], "frozen", snapshot_id = snap$snapshot_id[i], local_dir = dir, drive = FALSE)
+    expect_equal(attr(p, "record")$status, "frozen_verified"); done <- done + 1
+  }
+  expect_gte(done, 20)
+})
+test_that("tampered snapshots fail and missing snapshots never fall back to live data", {
+  d <- tempfile(); dir.create(d); file.copy(fx("drive", "hifld_hospitals_access_20260914.geojson"), d)
+  cat("x", file = file.path(d, "hifld_hospitals_access_20260914.geojson"), append = TRUE)
+  ctx2 <- ctx; ctx2$paths$cache <- tempfile()
+  expect_error(hg_acquire(ctx2, "SRC14", "frozen", local_dir = d, drive = FALSE), "Integrity")
+  expect_error(hg_acquire(ctx2, "SRC06", "frozen", drive = FALSE), "not available locally")
+  expect_error(hg_snapshot(ctx2, "SRC17"), "expected one registered snapshot")
+})
+test_that("git sources must be pinned to a full commit", {
+  expect_error(hg_fetch_git("greg-randall/tceq-air-quality-events", "main", "output/incidents.csv.zip", tempfile()), "pinned")
+})
+test_that("publication refuses the original research folders", {
+  expect_error(hg_drive_publish(ctx, "x.csv", "Science_Fair/ScienceFairProject2027/HazardGraph/Amadeus_Cloud_Downloads/processed"), "protected")
+})
+test_that("ArcGIS adapter pages object IDs and rebuilds the layer (local mock service)", {
+  skip_if_not(nzchar(Sys.getenv("HG_MOCK_URL")), "mock service not running")
+  out <- hg_fetch_arcgis(paste0(Sys.getenv("HG_MOCK_URL"), "/arcgis/hospitals"), tempfile(fileext = ".geojson"), batch = 40)
+  x <- sf::st_read(out, quiet = TRUE); ref <- sf::st_read(fx("drive", "hifld_hospitals_access_20260914.geojson"), quiet = TRUE)
+  expect_equal(nrow(x), nrow(ref)); expect_setequal(x$ID, ref$ID)
+})
+test_that("Socrata adapter verifies row counts across pages (local mock service)", {
+  skip_if_not(nzchar(Sys.getenv("HG_MOCK_URL")), "mock service not running")
+  out <- hg_fetch_socrata(paste0(Sys.getenv("HG_MOCK_URL"), "/socrata/spills.csv"), tempfile(fileext = ".csv"), page_size = 700)
+  expect_equal(nrow(read.csv(out)), nrow(read.csv(fx("drive", "spill_sample.csv"))))
+})
+test_that("Source refresh registers new candidate snapshots with retrieval date, query, schema and checksum", {
+  ctx3 <- ctx; ctx3$paths$cache <- tempfile(); ctx3$paths$manifests <- tempfile(); dir.create(ctx3$paths$manifests)
+  f <- hg_acquire(ctx3, "SRC20", "refresh")
+  expect_length(f, 2); expect_equal(unname(hg_sha256(f[grepl("contaminants", f)])), "d2275076ce32d4ceadd81b029d0afd4e10a925ea98ecc06e86d27cd69f6f25d0")
+  reg <- read.csv(file.path(ctx3$paths$manifests, "source_snapshots_local.csv"), colClasses = "character")
+  expect_equal(reg$status, c("candidate", "candidate")); expect_true(all(nchar(reg$sha256) == 64)); expect_match(reg$note, "members:incidents.csv|members:incident_contaminants.csv")
+  expect_true(all(grepl("^SRC20:[0-9]{8}T[0-9]{6}Z:", reg$snapshot_id)))
+  all <- hg_snapshots(ctx3); expect_equal(sum(all$source_id == "SRC20" & all$status == "candidate"), 2)
+  expect_error(hg_acquire(ctx3, "SRC23", "refresh"), "no automated refresh")
+  expect_error(hg_acquire(ctx3, "SRC01", "refresh", values = list(year = 2023)), "not the pinned commit")
+})
+test_that("Frozen reproduction restores an immutable registered upstream file and verifies its checksum (local mock service)", {
+  skip_if_not(nzchar(Sys.getenv("HG_MOCK_URL")), "mock service not running")
+  ctx4 <- ctx; ctx4$paths$cache <- tempfile(); ctx4$paths$manifests <- tempfile(); dir.create(ctx4$paths$manifests)
+  f <- fx("drive", "hifld_hospitals_access_20260914.geojson")
+  row <- function(id, md5) data.frame(source_id = "SRC14", snapshot_id = id, file_name = basename(f), bytes = file.size(f), sha256 = NA, md5 = md5, drive_path = NA, drive_file_id = NA,
+                                      drive_modified_utc = NA, query = paste0(Sys.getenv("HG_MOCK_URL"), "/files/", basename(f)), verification = "test", status = "test", note = "")
+  write.csv(rbind(row("T:ok", hg_md5(f)), row("T:bad", strrep("0", 32))), file.path(ctx4$paths$manifests, "source_snapshots_local.csv"), row.names = FALSE, na = "")
+  p <- hg_acquire(ctx4, "SRC14", "frozen", snapshot_id = "T:ok", drive = FALSE)
+  expect_equal(attr(p, "record")$status, "frozen_verified"); expect_equal(unname(hg_md5(p)), unname(hg_md5(f)))
+  ctx4$paths$cache <- tempfile(); expect_error(hg_acquire(ctx4, "SRC14", "frozen", snapshot_id = "T:bad", drive = FALSE), "Integrity")
+})

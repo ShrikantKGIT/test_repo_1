@@ -1,0 +1,82 @@
+sq <- function(x0, y0, s = 1000) sf::st_polygon(list(rbind(c(x0, y0), c(x0 + s, y0), c(x0 + s, y0 + s), c(x0, y0 + s), c(x0, y0))))
+
+test_that("county products are identified and a mismatch with the required product is reported", {
+  g <- sf::st_sfc(sq(0, 0), sq(1000, 0), crs = 5070)
+  tl <- sf::st_sf(STATEFP = "37", COUNTYFP = c("001", "003"), GEOID = c("37001", "37003"), NAME = c("A", "B"), MTFCC = "G4020", FUNCSTAT = "A", geometry = g)
+  cb <- sf::st_sf(STATEFP = "37", GEOID = c("37001", "37003"), NAME = c("A", "B"), AFFGEOID = c("0500000US37001", "0500000US37003"), STUSPS = "NC", geometry = g)
+  p1 <- tempfile(fileext = ".gpkg"); p2 <- tempfile(fileext = ".gpkg"); sf::st_write(tl, p1, quiet = TRUE); sf::st_write(cb, p2, quiet = TRUE)
+  a <- suppressMessages(hg_counties(p1, "37", 5070, required_product = "tiger_line")); expect_equal(attr(a, "boundary_product"), "tiger_line")
+  expect_warning(b <- suppressMessages(hg_counties(p2, "37", 5070, required_product = "tiger_line")), "cartographic_boundary")
+  expect_error(suppressMessages(hg_counties(p1, "37", 5070, expected = 3)), "Expected 3")
+  # a coastal point inside one product only is reported as a difference, never substituted
+  b2 <- b; sf::st_geometry(b2)[[2]] <- sq(1000, 0, 500)
+  pts <- sf::st_sf(id = c("in", "edge"), geometry = sf::st_sfc(sf::st_point(c(500, 500)), sf::st_point(c(1800, 800)), crs = 5070))
+  d <- suppressMessages(hg_boundary_compare(pts, a, b2, 5070, "id")); expect_equal(d$id, "edge"); expect_equal(d$product_b, "cartographic_boundary")
+})
+
+test_that("historical vintages follow the original availability rules", {
+  d <- as.Date(c("2004-09-02", "2008-08-25", "2017-08-17", "2020-08-20", "2021-09-12", "2024-06-28"))
+  expect_equal(hg_vintage(d, c(2000, 2010, 2020), "latest_before_year"), c(2000L, 2000L, 2010L, 2010L, 2020L, 2020L))
+  expect_equal(hg_vintage(d, rule = "report_year_lag"), c(2003L, 2007L, 2016L, 2019L, 2020L, 2022L))
+  expect_true(is.na(hg_vintage(as.Date("1999-09-01"), c(2000, 2010), "latest_before_year")))
+})
+
+test_that("population within a radius counts whole intersecting blocks and supports distance-based counting", {
+  blocks <- sf::st_sf(population = c(10, 20, 40), geometry = sf::st_sfc(sq(0, 0), sq(1500, 0), sq(5000, 0), crs = 5070))
+  p <- sf::st_sf(id = "f", geometry = sf::st_sfc(sf::st_point(c(1000, 500)), crs = 5070))
+  expect_equal(hg_population_within(p, blocks, 1000, 5070), 30)
+  expect_equal(hg_population_within(p, blocks, 400, 5070), 10)
+  pts <- sf::st_sf(population = c(5, 7), geometry = sf::st_sfc(sf::st_point(c(1000, 1400)), sf::st_point(c(1000, 1600)), crs = 5070))
+  expect_equal(hg_population_within(p, pts, 1000, 5070, "distance"), 5)
+})
+
+test_that("rainfall totals, daily maxima and completeness come from the daily rasters; gaps are not zero", {
+  mk <- function(v) { r <- terra::rast(nrows = 2, ncols = 2, xmin = -96, xmax = -94, ymin = 29, ymax = 31, crs = "EPSG:4326"); terra::values(r) <- v; f <- tempfile(fileext = ".tif"); terra::writeRaster(r, f); f }
+  files <- c(mk(c(1, 2, 3, 4)), mk(c(10, 20, 30, NA)), mk(c(0, 0, 5, 1)))
+  p <- sf::st_sf(geometry = sf::st_sfc(sf::st_point(c(-95.5, 30.5)), sf::st_point(c(-94.5, 29.5)), crs = 4326))
+  r <- hg_rainfall(p, files, c("a", "b"))
+  expect_equal(r$total_rain_mm[1], 11); expect_equal(r$max_daily_rain_mm[1], 10); expect_true(r$complete[1])
+  expect_true(is.na(r$total_rain_mm[2])); expect_false(r$complete[2]); expect_equal(r$days, c(3L, 3L))
+})
+
+test_that("flood zones are labelled as regulatory susceptibility and overlapping zones are kept", {
+  z <- sf::st_sf(FLD_ZONE = c("AE", "X", "VE"), SFHA_TF = c("T", "F", "T"), geometry = sf::st_sfc(sq(0, 0), sq(1000, 0), sq(500, 0), crs = 5070))
+  p <- sf::st_sf(geometry = sf::st_sfc(sf::st_point(c(200, 200)), sf::st_point(c(700, 200)), sf::st_point(c(9000, 9000)), crs = 5070))
+  j <- hg_flood_zones(p, z, c("a", "b", "c"))
+  expect_equal(sort(j$FLD_ZONE[j$id == "b"]), c("AE", "VE")); expect_true(is.na(j$FLD_ZONE[j$id == "c"]))
+  expect_true(all(j$flood_measure == "regulatory susceptibility"))
+  expect_error(hg_flood_zones(p, z["FLD_ZONE"], c("a", "b", "c")), "SFHA_TF")
+})
+
+test_that("land-cover composition reproduces a known raster and the configured class map", {
+  cl <- hg_cdl_classes(hg_config("nc_ian_2022")$profile$environment$cdl_classes)
+  expect_true(all(c(1:61, 66:77, 200:254) %in% cl$cropland)); expect_equal(cl$forest, c(63, 141, 142, 143)); expect_false(any(duplicated(unlist(cl))))
+  r <- terra::rast(nrows = 100, ncols = 100, xmin = 0, xmax = 3000, ymin = 0, ymax = 3000, crs = "EPSG:5070")
+  terra::values(r) <- rep(c(1, 141), each = 5000)
+  f <- sf::st_sf(tri_facility_id = c("top", "mid"), geometry = sf::st_sfc(sf::st_point(c(1500, 2500)), sf::st_point(c(1500, 1500)), crs = 5070))
+  ll <- sf::st_coordinates(sf::st_transform(f, 4326)); f$longitude <- ll[, 1]; f$latitude <- ll[, 2]
+  x <- hg_cdl_composition(f, r, c(300, 500), cl)$features
+  top <- x[x$tri_facility_id == "top" & x$buffer_m == 300, ]; mid <- x[x$tri_facility_id == "mid" & x$buffer_m == 500, ]
+  expect_equal(top$cropland_share, 1); expect_equal(top$dominant_cdl_code, 1); expect_equal(top$cdl_coverage_percent, 100, tolerance = 0.01)
+  expect_equal(mid$cropland_share, 0.5, tolerance = 0.01); expect_equal(mid$forest_share, 0.5, tolerance = 0.01); expect_equal(mid$broad_share_sum, 1, tolerance = 1e-9)
+  cr <- hg_raster_crop(r, f[1, ], 200); expect_lt(terra::ncell(cr), terra::ncell(r))
+})
+
+test_that("land-cover features reproduce the frozen Mecklenburg table", {
+  cfg <- hg_config("nc_ian_2022"); tri <- rd(fx("drive", "nc_tri_facility_fips_2022.csv")); tri <- tri[tri$county_geoid == "37119", ]
+  tri$latitude <- as.numeric(tri$latitude); tri$longitude <- as.numeric(tri$longitude)
+  x <- hg_cdl_composition(hg_points(tri), fx("drive", "CDL_2022_37119_tiger_buffer1500m.tif"), cfg$profile$buffers_m, hg_cdl_classes(cfg$profile$environment$cdl_classes))
+  ref <- rd(fx("p3", "meck_cdl_features.csv")); m <- match(paste(ref$tri_facility_id, ref$buffer_m), paste(x$features$tri_facility_id, x$features$buffer_m))
+  expect_equal(nrow(x$features), 192); expect_equal(x$features$cdl_coverage_percent[m], as.numeric(ref$cdl_coverage_percent))
+  expect_equal(x$features$dominant_cdl_code[m], as.numeric(ref$dominant_cdl_code)); expect_equal(x$features$dominant_broad_class[m], ref$dominant_broad_class)
+  for (k in c("cropland_share", "forest_share", "developed_share", "water_share", "wetlands_share")) expect_lt(max(abs(x$features[[k]][m] - as.numeric(ref[[k]]))), 1e-9)
+  expect_equal(nrow(x$classes), nrow(rd(fx("p3", "meck_cdl_classes.csv"))))
+})
+
+test_that("county boundaries required by the hazard-layer method are unresolved", {
+  blocked("TIGER/Line 2022 national county file (tl_2022_us_county.zip) not available; host not reachable from the build environment (EV10)")
+})
+
+test_that("environmental source regressions are unresolved", {
+  blocked("PRISM, Census block and FEMA NFHL regressions need source downloads from hosts not reachable from the build environment")
+})

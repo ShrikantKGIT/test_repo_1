@@ -212,7 +212,7 @@ hg_qa <- function(stage, check, value, expected = NA, status = NULL, note = "") 
 }
 
 hg_qa_stop <- function(qa) {
-  bad <- qa[qa$status == "FAIL", , drop = FALSE]
+  bad <- qa[qa$status %in% "FAIL" | is.na(qa$status), , drop = FALSE]
   if (nrow(bad)) stop("QA failed: ", paste0(bad$stage, ":", bad$check, " observed ", bad$value, " expected ", bad$expected, collapse = "; "))
   invisible(qa)
 }

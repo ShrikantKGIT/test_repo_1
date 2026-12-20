@@ -93,6 +93,9 @@ tables:
       description: {type: chr, nullable: true}
       potential_flag: {type: chr, nullable: true}
       regulated_entity: {type: chr, nullable: true}   # TCEQ RN
+      evidence_status: chr
+      confirmed_release: {type: lgl, nullable: true}   # NA = not independently confirmed; never confirmed absence (EV19)
+      release_verification: chr                       # not_independently_verified | independently_verified
     from: [national_incidents.csv, tceq_spills_full.csv]
 
   incident_material:
@@ -103,56 +106,144 @@ tables:
   storm_track:
     module: 06_storms
     key: [storm_id, datetime_utc, record_id]
-    columns: {storm_id: chr, datetime_utc: datetime, record_id: {type: chr, nullable: true}, status: chr, latitude: dbl, longitude: dbl, wind_kt: {type: dbl, nullable: true}, pressure_mb: {type: dbl, nullable: true}, radii_kt: {type: chr, nullable: true}}
-    from: [recent_tracks.csv, ian_track_2022.csv]
+    columns:
+      storm_id: chr
+      name: chr
+      date: date
+      time: chr                  # HHMM UTC as reported
+      datetime_utc: datetime
+      record_id: {type: chr, nullable: true}   # L = landfall
+      status: chr
+      latitude: dbl
+      longitude: dbl
+      wind_kt: {type: dbl, nullable: true}     # observed best-track property
+      pressure_mb: {type: dbl, nullable: true}
+      r34_ne..r64_nw: {type: dbl, nullable: true, unit: nm}   # 12 quadrant radii; sentinel values are NA, reported zero stays 0
+      rmw_nm: {type: dbl, nullable: true}
+      radii_reported: lgl
+    from: [hurdat2-1851-2024-040425.txt, ian_track_2022.csv, recent_tracks.csv]
 
   storm_catalog:
     module: 06_storms
     key: [storm_id]
-    columns: {storm_id: chr, year: int, name: chr, start_date: date, end_date: date, max_wind_kt: dbl, min_distance_km: dbl, landfalls: int, hurricane: lgl}
-    from: [storm_study.csv]
+    columns: {storm_id: chr, year: int, name: chr, start_date: date, end_date: date, max_wind_kt: dbl, min_pressure_mb: {type: dbl, nullable: true}, peak_category: chr, min_distance_km: dbl, landfalls: int, hurricane: lgl}
+    note: min_distance_km is a geographic screening distance to the configured regions, not a facility exposure
+    from: [storm_catalog.csv, storm_study.csv]
+
+  storm_cohort:
+    module: 06_storms
+    key: [storm_id]
+    columns: {storm_id: chr, selection_basis: chr, outcome_dependent_selection: lgl}
+    note: the 12-storm Texas cohort is outcome-dependent (EV11)
+
+  wind_observation_peak:
+    module: 06_storms
+    key: [station]
+    columns: {station: chr, glat: dbl, glon: dbl, observations: int, obs_sust: {type: dbl, nullable: true, unit: m/s}, obs_gust: {type: dbl, nullable: true, unit: m/s}, evidence_status: chr}
+    note: field records (StickNet) also carry record_set, averaging, height_m and source; never human_verified without a located data release (EV03)
+    from: [harvey_obs.csv, config/sticknet_harvey.csv]
 
   facility_buffer_features:
     module: 08_proximity
     key: [facility_id, buffer_m]
-    columns: {facility_id: chr, buffer_m: int, source_id: chr, count_within: int, any_within: lgl, inside_count: int, nearest_distance_m: dbl, nearest_record_id: {type: chr, nullable: true}}
-    invariants: [count_within nondecreasing in buffer_m, one row per facility per configured buffer]
-    from: [nc_hazardgraph_features_2022.csv]
+    columns: {facility_id: chr, buffer_m: int, "{count}": int, "{prefix}_any_within_buffer": lgl, "nearest_{prefix}_distance_m": dbl, "{flag counts}": int, "{numeric aggregates}": {type: dbl, nullable: true}, "inside_{prefix} / boundary distance (polygons)": dbl}
+    invariants: [counts nondecreasing in buffer_m, subset counts <= total counts, one row per facility per configured buffer, metre CRS only, unique site identifiers, valid non-empty geometries]
+    missing_values: "no sites -> 0 for counts and sums; sites without data -> NA; variant overrides in study.yml (EV15, EV14)"
+    note: per-source column names come from 08 hg_proximity_specs; frozen layouts are applied by study.yml proximity variants
+    from: [mecklenburg_tri_*_features_*.csv, nc_hazardgraph_features_2022.csv]
+
+  facility_feature_pair:
+    module: 08_proximity
+    key: [facility_id, site_id]
+    columns: {facility_id: chr, site_id: chr, distance_m: dbl, "within_{buffer}m": lgl, inside: {type: lgl, nullable: true}, boundary_distance_m: {type: dbl, nullable: true}, colocated: {type: lgl, nullable: true}}
+    from: [mecklenburg_tri_*_pairs_*.csv]
+
+  land_cover_composition:
+    module: 07_environment
+    key: [facility_id, buffer_m]
+    columns: {facility_id: chr, buffer_m: int, cdl_coverage_percent: dbl, dominant_cdl_code: dbl, dominant_broad_class: chr, "{class}_share": dbl, broad_share_sum: dbl, agriculture_share: dbl}
+    from: [mecklenburg_tri_cdl_features_2022.csv]
+
+  radius_exposure_observation:
+    module: 09_exposure
+    key: [facility_id, observation_index]
+    columns: {facility_id: chr, observation_index: int, datetime_utc: datetime, distance_nm: dbl, distance_miles: dbl, bearing_deg: dbl, quadrant: chr, "radius_{k}kt_nm": {type: dbl, nullable: true}, "inside_{k}kt": {type: lgl, nullable: true}}
+    note: reported best-track radii; NA radius gives NA inside, never FALSE
+    from: [nc_tri_ian_wind_observations_2022.csv]
+
+  radius_exposure_facility:
+    module: 09_exposure
+    key: [facility_id]
+    columns: {facility_id: chr, "{prefix}min_center_distance_nm": dbl, "{prefix}inside_{k}kt": {type: lgl, nullable: true}, "{prefix}max_wind_threshold_kt": {type: int, nullable: true}, "{prefix}hours_{k}kt_est": {type: dbl, nullable: true}, "{prefix}{k}kt_temporal_coverage_pct": {type: dbl, nullable: true}, "{prefix}max_wind_category": chr}
+    note: time_basis recorded in the profile (EV16)
+    from: [nc_tri_ian_wind_exposure_2022.csv]
 
   facility_storm_environment:
     module: 09_exposure
-    key: [facility_id, storm_id]
+    key: [REGISTRY_ID, storm_id]
     columns:
-      facility_id: chr
+      REGISTRY_ID: chr
       storm_id: chr
-      min_track_km: dbl
-      vmax_sust: dbl            # m/s
+      glat: dbl
+      glon: dbl
+      min_km: dbl               # great-circle distance to the nearest best-track fix
+      vmax_sust: dbl            # m/s, modelled retrospective reconstruction
       vmax_gust: dbl
-      land: lgl
+      glandsea: lgl
       total_rain_mm: {type: dbl, nullable: true}
       max_daily_rain_mm: {type: dbl, nullable: true}
       rain_complete: lgl
-      flood_zone: {type: chr, nullable: true}
-      sfha: {type: lgl, nullable: true}
+      census_year: int          # latest census strictly before the storm year
       population_1km: dbl
-      census_year: int
-      tri_reporter: lgl
-      tri_year: int
-      rmp: {type: lgl, nullable: true}
-    from: [environment_all_storms.csv, wind_harvey_qc.csv, rain_harvey.csv, flood_harvey.csv, population_harvey.csv, industry_harvey.csv]
+      tri_year: int             # storm year - 1 if the storm starts on or after 07-01, else - 2
+      tri_reporter_matched: lgl
+      score_ready: lgl
+      not_ready_reason: {type: chr, nullable: true}
+    note: FEMA flood zones are joined separately as regulatory susceptibility (07 hg_flood_zones), not observed flooding
+    from: [environment_all_storms.csv, wind_AL*.csv, rain_AL*.csv, population_AL*.csv, tri_tx_*_v2.csv]
+
+  registry_candidate_evidence:
+    module: 10_matching
+    key: [incident_id, REGISTRY_ID]
+    columns: {incident_id: chr, workbook_year: int, REGISTRY_ID: chr, B1: lgl, B2: lgl, B3: lgl, B4: lgl, B5: lgl, B6: lgl, company_similarity: {type: dbl, nullable: true}, address_similarity: {type: dbl, nullable: true}, registered_before_incident: {type: lgl, nullable: true}}
+    note: every admissible candidate is kept; B8 candidates are stored at the 0.85 floor with their similarity
+    from: [national_matching_v5/candidate_evidence_*.csv, b8_all.csv]
+
+  incident_match_state:
+    module: 10_matching
+    key: [incident_id]
+    columns: {incident_id: chr, n_candidates: int, b8_n: int, final_n: int, final_status: chr, match_state: chr, review_state: {type: chr, nullable: true}, review_outcome: {type: chr, nullable: true}, b8_threshold: dbl, b8_threshold_status: chr}
+    states: [algorithmic_candidate, provisional_llm_review, human_reviewed, source_verified, ambiguous, rejected, unresolved]
+    note: only human_reviewed or source_verified with a documented identity count as confirmed (hg_match_confirmed)
+    from: [facility_matching_final.csv]
+
+  benchmark_case:
+    module: 10_matching
+    key: [review_id]
+    columns: {review_id: chr, incident_id: chr, LOCATION_STATE: chr, status: chr, excluded: lgl, exclusion_reason: {type: chr, nullable: true}, reference_member: lgl, evidence_status: chr}
+    note: seed 2027; per-state strata Unique, Ambiguous, Unmatched; HG138 kept and flagged (EV05)
+    from: [benchmark_150.csv, benchmark_verification_cumulative_v7.csv]
 
   incident_facility_option:
     module: 10_matching
     key: [incident_id, facility_id, storm_id, method, target_storm]
     columns: {incident_id: chr, facility_id: chr, storm_id: chr, method: chr, incident_date: date, storm_start: date, storm_end: date, target_storm: chr, in_target_population: lgl, eligible_exposure: lgl, D: int, contributes: lgl, contribution_num: int, contribution_den: int}
-    note: contribution stored as an exact fraction; the original stored floating 1/(1+D)
+    note: contribution stored as an exact fraction; the original stored floating 1/(1+D); built in Phase 4 from 10 outputs
     from: [history_scoring_options.csv]
 
   incident_storm_attribution:
     module: 10_matching
     key: [incident_id, storm_id, method]
-    columns: {incident_id: chr, storm_id: chr, method: chr, n_storms: int, evidence: chr}
+    columns: {incident_id: chr, storm_id: chr, method: chr, n_storms: int, evidence: chr, attribution_status: chr}
+    note: methods ExplicitName, Spatial{km}, StateProximity{km}; incidents with several storms stay ambiguous
     from: [attribution_final.csv]
+
+  external_outcome_pair:
+    module: 10_matching
+    key: [REGISTRY_ID, storm_id]
+    columns: {REGISTRY_ID: chr, storm_id: chr, evidence_status: chr, release_verification: chr}
+    note: TCEQ air positive pairs are programmatic candidates (EV02)
+    from: [tceq_air_positive.csv]
 
   exposure_denominator:
     module: 11_historical

@@ -1,0 +1,77 @@
+hurdat_text <- c(
+  "AL012030,            ALPHA,      4,",
+  "20300801, 0000,  , TS, 25.0N,  80.0W,  40, 1000,   50,   40,   30,   20,    0,    0,    0,    0,    0,    0,    0,    0,  30,",
+  "20300801, 0600, L, HU, 25.5N,  80.5W,  70,  985,   80,   60,   40,   50,   30,   20,   10,   20,   15,   10,    0,    5,  20,",
+  "20300801, 1200,  , HU, 26.0N,  81.0W,  65,  990, -999, -999, -999, -999, -999, -999, -999, -999, -999, -999, -999, -999, -999,",
+  "20300801, 1800,  , TS, 26.5N,  81.5W,  45, -999,   60,   50,   40,   30,    0,    0,    0,    0,    0,    0,    0,    0,  40,",
+  "AL022030,             BETA,      1,",
+  "20300901, 0000,  , TD, 15.0N,  40.0W,  30, 1008,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0, -999,")
+
+test_that("HURDAT2 parsing keeps sentinels missing and reported zero radii as zero", {
+  f <- tempfile(fileext = ".txt"); writeLines(hurdat_text, f)
+  h <- suppressMessages(hg_hurdat2(f)); t <- h$tracks
+  expect_equal(nrow(t), 5); expect_equal(h$audit$declared, c(4L, 1L)); expect_true(all(h$audit$pass))
+  expect_true(all(is.na(t[3, c("r34_ne", "r50_ne", "r64_nw", "rmw_nm")]))); expect_true(is.na(t$pressure_mb[4]))
+  expect_equal(t$r64_ne[1], 0); expect_equal(t$r34_ne[2], 80); expect_equal(t$longitude[1], -80); expect_equal(t$latitude[2], 25.5)
+  expect_equal(format(t$datetime_utc[2], "%Y-%m-%d %H:%M", tz = "UTC"), "2030-08-01 06:00"); expect_equal(t$record_id[2], "L")
+  expect_equal(t$radii_reported, c(TRUE, TRUE, FALSE, TRUE, TRUE))
+  tr <- hg_storm_track(h, "AL012030"); expect_equal(nrow(tr), 4); expect_true(inherits(attr(tr, "line"), c("sf", "sfc")))
+  bad <- hurdat_text; bad[1] <- "AL012030,            ALPHA,      5,"; g <- tempfile(); writeLines(bad, g)
+  expect_error(suppressMessages(hg_hurdat2(g)), "inconsistent")
+})
+
+test_that("storm categories use the Saffir-Simpson knot thresholds", {
+  expect_equal(as.character(hg_storm_category(c(33, 34, 63, 64, 82, 83, 95, 96, 112, 113, 136, 137))), c("TD", "TS", "TS", "H1", "H1", "H2", "H2", "H3", "H3", "H4", "H4", "H5"))
+})
+
+test_that("cohorts record their basis and whether selection depended on outcomes; windows are configurable", {
+  cat <- data.frame(storm_id = c("AL012030", "AL022030", "AL032030"), name = c("A", "B", "C"), year = 2030L, start_date = as.Date(c("2030-08-01", "2030-09-01", "2030-10-01")),
+                    end_date = as.Date(c("2030-08-03", "2030-09-02", "2030-10-05")), max_wind_kt = c(70, 30, 120), min_distance_km = c(10, 900, 150))
+  a <- hg_storm_cohort(cat, list(storm_ids = c("AL012030", "AL032030"), basis = "explicit list", outcome_dependent = TRUE))
+  expect_equal(a$storm_id, c("AL012030", "AL032030")); expect_true(all(a$outcome_dependent_selection))
+  b <- hg_storm_cohort(cat, list(max_distance_km = 200, min_wind_kt = 64, basis = "geographic", outcome_dependent = FALSE))
+  expect_equal(b$storm_id, c("AL012030", "AL032030")); expect_false(any(b$outcome_dependent_selection))
+  se <- data.frame(storm_id = c("AL012030", "AL022030"), LOCATION_STATE = c("TX", "FL"))
+  expect_equal(hg_storm_cohort(cat, list(states = "TX", basis = "state", outcome_dependent = FALSE), se)$storm_id, "AL012030")
+  w <- hg_storm_window(cat, 45); expect_equal(w$window_end[1], as.Date("2030-09-17"))
+})
+
+test_that("station and field observations convert units and keep evidence status", {
+  f <- tempfile(fileext = ".csv")
+  writeLines(c("station,valid,lon,lat,sknt,gust", "AAA,2030-08-01T00:00Z,-80,25,10,M", "AAA,2030-08-01T01:00Z,-80,25,20,NA", "AAA,2030-08-01T02:00Z,-80,25,M,30", "BBB,2030-08-01T00:00Z,-81,26,M,M"), f)
+  o <- suppressMessages(hg_wind_obs(f))
+  expect_equal(o$obs_sust[o$station == "AAA"], 20 * 0.514444); expect_equal(o$obs_gust[o$station == "AAA"], 30 * 0.514444); expect_equal(o$observations, c(2L, 0L))
+  expect_true(is.na(o$obs_sust[o$station == "BBB"])); expect_true(all(o$evidence_status == "source_record"))
+  p <- tempfile(fileext = ".csv")
+  d <- data.frame(station = c("0102A", "X"), lat = c(27.9, 28), lon = c(-97.3, -97), sustained = c(51, 26), gust = c(66, 34), unit = c("kt", "m/s"), sustained_averaging = "1-min", gust_averaging = "3-s",
+                  height_m = 2, source = "test", evidence_status = "pending_human_review"); utils::write.csv(d, p, row.names = FALSE)
+  z <- hg_field_peaks(p); expect_equal(z$obs_sust, c(51 * 0.514444, 26)); expect_equal(z$station[1], "0102A")
+  d$evidence_status[1] <- "human_verified"; utils::write.csv(d, p, row.names = FALSE); expect_error(hg_field_peaks(p), "verified")
+  d$evidence_status[1] <- "pending_human_review"; d$unit[2] <- "mph"; utils::write.csv(d, p, row.names = FALSE); expect_error(hg_field_peaks(p), "unit")
+  q <- hg_asos_query(c("CRP", "HOU"), "2017-08-17", "2017-09-04"); expect_true(all(c("station", "data") %in% names(q)))
+})
+
+test_that("StickNet table keeps both record sets provisional with their sources", {
+  s <- hg_field_peaks(file.path(Sys.getenv("HG_ROOT"), "config", "sticknet_harvey.csv"))
+  expect_equal(table(s$record_set)[["published_summary"]], 10L); expect_equal(table(s$record_set)[["research_log_cell_248"]], 10L)
+  expect_false(any(s$evidence_status %in% c("human_verified", "source_record")))
+  expect_true(all(s$height_m[s$record_set == "published_summary"] == 2))
+})
+
+test_that("Ian track and the storm catalogue reproduce the frozen storm audit", {
+  h <- suppressMessages(hg_hurdat2(fx("drive", "hurdat2_atlantic.txt"))); ian <- hg_storm_track(h, "AL092022"); ref <- rd(rf("processed__hurricanes__ian_track_2022.csv"))
+  expect_equal(nrow(ian), 40); expect_equal(ian$latitude, as.numeric(ref$latitude)); expect_equal(ian$wind_kt, as.numeric(ref$max_wind_kt)); expect_equal(ian$r34_ne, as.numeric(ref$radius_34kt_ne))
+  st <- sf::st_read(paste0("/vsizip/", fx("drive", "cb_2022_us_state_500k.zip")), quiet = TRUE)
+  cat <- suppressMessages(hg_storm_catalog(h, st, c(2004, 2025))); reg <- rd(fx("p3", "storm_regression.csv")); obs <- c(cat$metrics, setNames(cat$thresholds$storms, paste0("storms_", cat$thresholds$km)), setNames(cat$thresholds$hurricanes, paste0("hurricanes_", cat$thresholds$km)))
+  k <- intersect(names(obs), reg$metric); expect_gt(length(k), 12); expect_equal(unname(obs[k]), as.numeric(reg$expected[match(k, reg$metric)]))
+  sc <- rd(fx("p3", "storm_catalog.csv")); m <- match(sc$storm_id, cat$catalog$storm_id)
+  expect_lt(max(abs(cat$catalog$min_distance_km[m] - as.numeric(sc$min_distance_km))), 0.01)
+  se <- hg_state_exposure(cat$recent[cat$recent$storm_id %in% cat$study$storm_id, ], st, 200); ref <- rd(fx("p3", "state_exposure.csv"))
+  expect_true(setequal(paste(se$storm_id, se$track_date, se$LOCATION_STATE), paste(ref$storm_id, ref$track_date, ref$LOCATION_STATE)))
+  co <- hg_storm_cohort(cat$catalog, list(storm_ids = vapply(hg_config("tx_12_storms")$profile$storms, `[[`, "", "id"), basis = "explicit list", outcome_dependent = TRUE))
+  expect_equal(nrow(co), 12); expect_true(all(co$outcome_dependent_selection))
+})
+
+test_that("unresolved storm inputs stay visible", {
+  blocked("raw StickNet time series not located (BAMS data DOI is a placeholder); summary values remain provisional (EV03)")
+})

@@ -1,0 +1,133 @@
+rules <- hg_config("nrc_national_2004_2025")$profile$nrc
+fxd <- function(f) as.data.frame(readr::read_csv(fx("drive", f), col_types = readr::cols(.default = "c"), na = c("", "NA"), progress = FALSE))
+orig <- new.env(); p48 <- file.path(FX, "drive_scripts", "48_historical_incident_validation.R")
+if (nzchar(FX) && file.exists(p48)) eval(parse(text = readLines(p48)[1:153]), orig)
+ocfg <- list(sheets = c("INCIDENT_COMMONS", "INCIDENT_DETAILS", "MATERIAL_INVOLVED"), types = c("FIXED", "STORAGE TANK"), storm_pattern = "hurricane|tropical storm|storm surge")
+original_run <- function(wb) {
+  x <- orig$nrc_load(wb, ocfg); qa <- orig$nrc_audit_ids(x); d <- x$INCIDENT_COMMONS; h <- orig$nrc_screen(d, ocfg); r <- orig$nrc_reconcile(h, d)
+  list(x = x, qa = qa, h = h, r = r, m = orig$nrc_material_audit(x$MATERIAL_INVOLVED[x$MATERIAL_INVOLVED$SEQNOS %in% r$linked$SEQNOS, , drop = FALSE]))
+}
+write_wb <- function(sheets) { p <- tempfile(fileext = ".xlsx"); writexl::write_xlsx(sheets, p); p }
+
+# Rebuild the 2022 workbook subset holding every linked report, detail and material record from the frozen outputs
+wb22 <- local({
+  lr <- fxd("nrc2022_linked_reports.csv"); lr <- lr[setdiff(names(lr), c("incident_id", "parent_report_id", "update_flag", "root_in_workbook"))]
+  mr <- fxd("nrc2022_material_records.csv"); mr <- mr[!grepl("^(quantity|unit_n|material_n|cas_format)", names(mr))]
+  write_wb(list(INCIDENT_COMMONS = lr, INCIDENT_DETAILS = fxd("nrc2022_incident_details.csv"), MATERIAL_INVOLVED = mr, CALLS = data.frame(SEQNOS = lr$SEQNOS, RESPONSIBLE_COMPANY = "synthetic")))
+})
+
+test_that("NRC 2022 screening, linkage and materials reproduce the frozen 2022 outputs on the linked-report subset", {
+  y <- hg_nrc_year(wb22, 2022, rules)
+  q <- stats::setNames(y$qa$count, y$qa$metric)
+  exp <- c(official_stationary = 38, extra_text_candidates = 3, screened_reports = 41, explicit_updates = 4, screened_incidents = 37, flag_N = 34, flag_Y = 3,
+           screened_material_rows = 47, screened_reports_with_material = 41)
+  expect_equal(q[names(exp)], exp)
+  sr <- fxd("nrc2022_screened_reports.csv"); lr <- fxd("nrc2022_linked_reports.csv"); rv <- fxd("nrc2022_incident_review.csv"); mr <- fxd("nrc2022_material_records.csv")
+  s <- y$screened_reports[match(sr$SEQNOS, y$screened_reports$report_id), ]
+  expect_identical(s$report_id, sr$SEQNOS); expect_identical(s$incident_id, sr$incident_id)
+  expect_identical(s$update_flag, as.logical(sr$update_flag)); expect_identical(s$storm_mention, as.logical(sr$storm_mention)); expect_identical(s$official_hurricane, as.logical(sr$official_hurricane))
+  expect_equal(s$latitude, as.numeric(sr$latitude)); expect_equal(s$longitude, as.numeric(sr$longitude))
+  l <- y$linked_reports[match(lr$SEQNOS, y$linked_reports$report_id), ]
+  expect_setequal(y$linked_reports$report_id, lr$SEQNOS); expect_identical(l$incident_id, lr$incident_id); expect_identical(l$parent_report_id, lr$parent_report_id)
+  expect_identical(l$root_in_workbook, as.logical(lr$root_in_workbook))
+  i <- y$incidents[match(rv$SEQNOS, y$incidents$report_id), ]
+  expect_setequal(y$incidents$report_id, rv$SEQNOS); expect_identical(i$incident_id, rv$incident_id); expect_identical(i$POTENTIAL_FLAG, rv$POTENTIAL_FLAG)
+  expect_identical(i$release_status, ifelse(rv$POTENTIAL_FLAG %in% "N", "NON_POTENTIAL_REPORTED", ifelse(rv$POTENTIAL_FLAG %in% "Y", "POTENTIAL_REPORTED", "UNKNOWN")))
+  expect_true(all(i$evidence_status == "source_record" & is.na(i$confirmed_release) & i$release_verification == "not_independently_verified")); expect_false(any(hg_release_confirmed(i)))
+  m <- y$materials; expect_equal(nrow(m), nrow(mr)); expect_identical(m$SEQNOS, mr$SEQNOS)
+  for (k in c("quantity_positive", "unit_nonplaceholder", "material_nonplaceholder", "cas_format_checksum_valid", "quantity_review_candidate")) expect_identical(m[[k]], as.logical(mr[[k]]), label = k)
+  expect_equal(m$quantity_numeric, as.numeric(mr$quantity_numeric)); expect_identical(m$unit_normalized, mr$unit_normalized)
+})
+
+# Controlled workbook exercising serial dates, update chains, self-references, quarantine, CAS checks and cross-year reports
+edge <- local({
+  ic <- data.frame(SEQNOS = as.character(100:107), TYPE_OF_INCIDENT = c("FIXED", "STORAGE TANK", "FIXED", "FIXED", "MOBILE", "FIXED", "FIXED", "FIXED"),
+    INCIDENT_CAUSE = c("HURRICANE", "OTHER", "OTHER", "HURRICANE", "HURRICANE", "OTHER", "OTHER", "OTHER"), POTENTIAL_FLAG = c("N", "Y", "N", NA, "N", "N", "Y", "N"),
+    DESCRIPTION_OF_INCIDENT = c("Tank damaged", "Hurricane winds tore roof", "UPDATE TO NRC REPORT #100 caller added detail", "update to nrc report 101", "Barge adrift",
+                                "UPDATE TO NRC REPORT # 105 tropical storm flooding", "Storm surge overtopped berm", "Routine leak"),
+    LOCATION_STATE = "TX", INCIDENT_DATE_TIME = c("08/29/2021 10:00", "44438", "8/30/2021", "44440.5", "08/29/2021", "09/01/2021 07:30", "12/31/2020 23:00", "not recorded"),
+    LAT_DEG = c("29", "29", "29", "29", "29", "29", "29", "95"), LAT_MIN = c("45", "30", "0", "0", "0", "61", "0", "0"), LAT_SEC = "0", LAT_QUAD = "N",
+    LONG_DEG = "95", LONG_MIN = "15", LONG_SEC = "0", LONG_QUAD = "W", LOCATION_NEAREST_CITY = "HOUSTON", LOCATION_ADDRESS = "1 MAIN", LOCATION_ZIP = "77001")
+  det <- data.frame(SEQNOS = c("100", "101", "", "12A", "106"), FIRE_INVOLVED = c("N", "N", "", "Y", "N"))
+  mat <- data.frame(SEQNOS = c("100", "100", "101", "102", "103", "106"), NAME_OF_MATERIAL = c("BENZENE", "UNKNOWN", "CRUDE OIL", "BENZENE", "DIESEL", "CHLORINE"),
+    CAS_NUMBER = c("71-43-2", NA, "8002-05-9", "71-43-3", "68476-34-6", "7782-50-5"), AMOUNT_OF_MATERIAL = c("10", "UNKNOWN", "2.5", "0", "1,000", "5"),
+    UNIT_OF_MEASURE = c("POUND(S)", "UNKNOWN", "BARREL(S)", "POUND(S)", "GALLON(S)", " pound(s) "))
+  list(INCIDENT_COMMONS = ic, INCIDENT_DETAILS = det, MATERIAL_INVOLVED = mat, CALLS = data.frame(SEQNOS = ic$SEQNOS, RESPONSIBLE_COMPANY = paste("CO", ic$SEQNOS)))
+})
+
+test_that("Controlled workbook matches the original screening, linkage, quarantine and material audit", {
+  skip_if_not(exists("nrc_load", envir = orig), "original script fixture not available")
+  wb <- write_wb(edge); o <- original_run(wb); y <- hg_nrc_year(wb, 2021, rules)
+  expect_equal(y$load_audit[1:3, ], attr(o$x, "load_audit"), ignore_attr = TRUE)
+  expect_equal(y$quarantine$INCIDENT_DETAILS$quarantine_reason, c("EMPTY_ROW", "MALFORMED_ID"))
+  expect_setequal(y$screened_reports$report_id, o$h$SEQNOS)
+  expect_identical(y$linked_reports$incident_id[order(y$linked_reports$report_id)], o$r$linked$incident_id[order(o$r$linked$SEQNOS)])
+  expect_setequal(y$incidents$report_id, o$r$latest$SEQNOS)
+  expect_identical(y$links$self_reference, y$links$report_id %in% o$r$self_updates$SEQNOS)
+  expect_equal(y$screened_reports$latitude[order(y$screened_reports$report_id)], o$h$latitude[order(o$h$SEQNOS)])
+  cols <- c("quantity_numeric", "quantity_positive", "unit_normalized", "unit_nonplaceholder", "material_nonplaceholder", "cas_format_checksum_valid", "quantity_review_candidate")
+  expect_equal(y$materials[cols], as.data.frame(o$m)[cols], ignore_attr = TRUE)
+  q <- stats::setNames(y$qa$count, y$qa$metric); oq <- o$qa
+  expect_equal(q[names(oq)], oq)
+  expect_equal(unname(q[c("excel_serial_dates", "unparsed_dates", "cross_year_reports", "self_referencing_updates")]), c(2, 1, 1, 1))
+  d <- y$reports[order(y$reports$report_id), ]
+  expect_equal(format(d$incident_date[1:4]), c("2021-08-29", "2021-08-30", "2021-08-30", "2021-09-01"))
+  expect_true(is.na(d$latitude[6]) && is.na(d$latitude[8]))
+  expect_equal(y$materials$material_seq, c(1L, 2L, 1L, 1L, 1L, 1L))
+  expect_equal(y$incidents$responsible_company[match("102", y$incidents$report_id)], "CO 102")
+})
+
+test_that("Cyclic update links, duplicate reports and orphan materials stop processing", {
+  cyc <- edge; cyc$INCIDENT_COMMONS$DESCRIPTION_OF_INCIDENT[1] <- "hurricane UPDATE TO NRC REPORT 102"
+  wb <- write_wb(cyc); if (exists("nrc_load", envir = orig)) expect_error(original_run(wb), "Cyclic"); expect_error(hg_nrc_year(wb, 2021, rules), "Cyclic")
+  qr <- rules; qr$on_cycle <- "quarantine"; z <- hg_nrc_links(hg_nrc_reports(hg_nrc_load(wb, qr)$INCIDENT_COMMONS, qr, 2021), qr$update_pattern, "quarantine")
+  expect_equal(sort(z$report_id[z$in_cycle]), c("100", "102"))
+  dup <- edge; dup$INCIDENT_COMMONS <- rbind(dup$INCIDENT_COMMONS, dup$INCIDENT_COMMONS[1, ]); expect_error(hg_nrc_year(write_wb(dup), 2021, rules), "duplicate_reports")
+  orph <- edge; orph$MATERIAL_INVOLVED$SEQNOS[6] <- "999"; expect_error(hg_nrc_year(write_wb(orph), 2021, rules), "orphan_materials")
+  bad <- edge; bad$INCIDENT_COMMONS$SEQNOS[2] <- "10X"; expect_error(hg_nrc_year(write_wb(bad), 2021, rules), "malformed")
+})
+
+test_that("National consolidation links updates across workbooks only through explicit report references", {
+  a <- hg_nrc_year(write_wb(edge), 2021, rules)
+  nxt <- edge; nxt$INCIDENT_COMMONS <- nxt$INCIDENT_COMMONS[7, ]; nxt$INCIDENT_COMMONS$SEQNOS <- "200"
+  nxt$INCIDENT_COMMONS$DESCRIPTION_OF_INCIDENT <- "storm surge UPDATE TO NRC REPORT 106"; nxt$INCIDENT_COMMONS$INCIDENT_DATE_TIME <- "01/02/2022"
+  nxt$INCIDENT_DETAILS <- nxt$INCIDENT_DETAILS[0, ]; nxt$MATERIAL_INVOLVED <- nxt$MATERIAL_INVOLVED[0, ]; nxt$CALLS <- data.frame(SEQNOS = "200", RESPONSIBLE_COMPANY = "CO 200")
+  b <- hg_nrc_year(write_wb(nxt), 2022, rules)
+  n <- hg_nrc_national(list(a, b), rules$update_pattern)
+  expect_equal(n$incidents$national_incident_id[n$incidents$report_id == "200"], "106")
+  expect_equal(sum(!n$incidents$national_duplicate), nrow(a$incidents))
+})
+
+test_that("TCEQ air events from the pinned scrape keep local times, scrape geocodes and source-record status", {
+  r <- hg_config("tx_12_storms")$profile$tceq %||% hg_config("nrc_national_2004_2025")$profile$tceq
+  t <- hg_tceq_air(fx("tceq", "incidents.csv.zip"), fx("tceq", "incident_contaminants.csv.zip"), r)
+  q <- stats::setNames(t$qa$value, t$qa$check)
+  expect_equal(anyDuplicated(t$incidents$incident_id), 0); expect_equal(q[["reports"]], 103391); expect_equal(q[["incidents"]], 103388); expect_equal(q[["multi_report_incidents"]], 3)
+  expect_equal(q[["orphan_contaminant_rows"]], 0); expect_equal(q[["contaminant_rows"]], 574250)
+  expect_lt(q[["unparsed_event_start"]] / q[["incidents"]], 0.01)
+  expect_true(all(t$incidents$event_time_zone == "not recorded in source")); expect_true(all(is.na(t$incidents$confirmed_release))); expect_false(any(hg_release_confirmed(t$incidents)))
+  expect_true(all(grepl("^scrape_geocode:", t$incidents$coordinate_basis)))
+  cand <- fxd("tceq_air_candidates.csv"); idc <- intersect(c("incident_id", "event_id", "tceq_incident_id"), names(cand))[1]
+  expect_true(all(cand[[idc]] %in% t$incidents$incident_id))
+  assign("tceq_air_qa", t$qa, envir = globalenv())
+})
+
+test_that("TCEQ spill records keep incident-material rows and regulated-entity validity", {
+  r <- hg_config("nrc_national_2004_2025")$profile$tceq
+  s <- hg_tceq_spills(fx("drive", "spill_sample.csv"), r)
+  expect_equal(nrow(s$incidents), length(unique(s$records$incident_id)))
+  expect_true(all(s$records$rn_valid[!is.na(s$records$rn)] == grepl("^RN[0-9]{9}$", s$records$rn[!is.na(s$records$rn)]) | s$records$rn[!is.na(s$records$rn)] == "RN000000000"))
+  expect_true(all(is.na(s$records$confirmed_release))); expect_false(any(hg_release_confirmed(s$records)))
+})
+
+test_that("Provisional review labels are never upgraded to verified observations", {
+  b <- hg_review_records(rf("processed__frs__benchmark__benchmark_verification_cumulative_v7.csv"), "benchmark")
+  expect_false(any(b$independently_verified)); expect_false(any(b$evidence_status == "human_verified")); expect_identical(b$original_review_status, b$review_status)
+  expect_equal(nrow(b), 150)
+  qd <- hg_review_records(rf("processed__tceq__tceq_review_queue.csv"), "tceq_queue")
+  expect_true(all(qd$evidence_status == "programmatic_candidate")); expect_false(any(hg_release_confirmed(qd)))
+  pos <- hg_review_records(rf("processed__tceq__tceq_air_positive.csv"), "tceq_positive")
+  expect_equal(nrow(pos), 132); expect_true(all(paste(pos$REGISTRY_ID, pos$storm_id) %in% paste(qd$REGISTRY_ID, qd$storm_id)))
+  expect_true(all(pos$evidence_status == "programmatic_candidate" & !pos$independently_verified & is.na(pos$confirmed_release))); expect_false(any(hg_release_confirmed(pos)))
+  assign("review_status_counts", list(benchmark = table(b$evidence_status), queue = table(qd$original_verification)), envir = globalenv())
+})

@@ -4,8 +4,16 @@ hg_evidence_levels <- c("source_record", "programmatic_candidate", "provisional_
 hg_evidence <- function(x, status, basis) {
   if (!all(status %in% hg_evidence_levels)) stop("Unknown evidence status")
   x$evidence_status <- status; x$evidence_basis <- basis
-  x$confirmed_release <- FALSE
+  # No record here establishes whether a release occurred: NA means not independently confirmed, never confirmed absence
+  x$confirmed_release <- NA
+  x$release_verification <- "not_independently_verified"
   x
+}
+
+# Confirmed releases only; unknown confirmation is not treated as presence or absence
+hg_release_confirmed <- function(x) {
+  if (!"release_verification" %in% names(x)) stop("Records lack release_verification; confirmation state unknown")
+  x$confirmed_release %in% TRUE & x$release_verification %in% "independently_verified"
 }
 
 # NRC workbook loading with workbook-specific schema checks and quarantine of empty or malformed rows
@@ -154,7 +162,7 @@ hg_nrc_year <- function(workbook, year, rules, regression = NULL) {
 hg_nrc_national <- function(years, pattern) {
   inc <- do.call(rbind, lapply(years, function(y) y$incidents[, c("incident_id", "report_id", "workbook_year", "INCIDENT_DATE_TIME", "incident_date", "date_parse_method", "incident_year",
                                                                     "cross_year", "LOCATION_STATE", "LOCATION_NEAREST_CITY", "LOCATION_ADDRESS", "LOCATION_ZIP", "LAT_DEG", "LONG_DEG",
-                                                                    "DESCRIPTION_OF_INCIDENT", "POTENTIAL_FLAG", "release_status", "responsible_company", "evidence_status", "confirmed_release")]))
+                                                                    "DESCRIPTION_OF_INCIDENT", "POTENTIAL_FLAG", "release_status", "responsible_company", "evidence_status", "confirmed_release", "release_verification")]))
   all <- do.call(rbind, lapply(years, function(y) y$links[, c("report_id", "parent_report_id")]))
   dup_reports <- unique(all$report_id[duplicated(all$report_id)])
   parent <- stats::setNames(all$parent_report_id, all$report_id)[!duplicated(all$report_id)]
@@ -182,7 +190,7 @@ hg_tceq_spills <- function(path, rules) {
   x$quantity <- hg_num(x$amt_num); x$unit <- toupper(hg_chr(x$uom_cd))
   x$material_recorded <- !is.na(hg_chr(x$material_name))
   x <- hg_evidence(x, "source_record", "TCEQ emergency response spill report")
-  inc <- x[!duplicated(x$incident_id), c("incident_id", "rn", "rn_valid", "incident_date", "received_date", "evidence_status", "confirmed_release"), drop = FALSE]
+  inc <- x[!duplicated(x$incident_id), c("incident_id", "rn", "rn_valid", "incident_date", "received_date", "evidence_status", "confirmed_release", "release_verification"), drop = FALSE]
   qa <- rbind(hg_qa("tceq_spills", "rows", nrow(x)), hg_qa("tceq_spills", "incidents", nrow(inc)), hg_qa("tceq_spills", "invalid_rn", sum(!inc$rn_valid)),
               hg_qa("tceq_spills", "missing_start_date", sum(is.na(inc$incident_date))), hg_qa("tceq_spills", "material_rows", sum(x$material_recorded)))
   message("TCEQ spills: ", nrow(inc), " incidents, ", nrow(x), " records")

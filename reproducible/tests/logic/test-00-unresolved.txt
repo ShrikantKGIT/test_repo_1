@@ -1,0 +1,9 @@
+# Verification steps that cannot run in the build environment. They stay as skipped tests so they are reported on every run.
+test_that("Colab runtime R 4.6.2 with the restored library archive is unverified", { blocked("Colab runtime not available to the build environment; library archive colab_r_libraries.zip (249 MB) not transferable") })
+test_that("full NRC workbook regressions are unresolved", { blocked("CY04-CY25.xlsx workbooks exceed the transfer limit and the source host is not reachable") })
+test_that("historical TRI regression is unresolved", { blocked("TRI basic data archives US_YYYY.zip not reachable") })
+test_that("FRS national inventory regression is unresolved", { blocked("FRS national_single.zip (357 MB) not reachable") })
+test_that("MRDS raw archive reconciliation is unresolved", { blocked("mrds-csv.zip (25.8 MB) exceeds the transfer limit") })
+test_that("TCEQ outcome pairs are unverified", { blocked("249 review-queue rows and 132 positive pairs are programmatic candidates pending verification (EV02)") })
+test_that("benchmark labels are unverified", { blocked("150 benchmark labels are provisional LLM-assisted review records pending human review (EV01)") })
+test_that("FRS provenance is unresolved", { blocked("FRS national single file origin URL and checksum not recorded (SRC16); derived state snapshots dated 2026-11-04 inherit the gap") })

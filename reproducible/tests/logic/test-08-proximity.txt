@@ -1,0 +1,110 @@
+pt <- function(x, y) sf::st_point(c(x, y))
+fac <- sf::st_sf(tri_facility_id = c("F1", "F2", "F3", "F4"), geometry = sf::st_sfc(pt(0, 0), pt(10000, 0), pt(0, 3000), pt(20000, 0), crs = 5070))
+sites <- sf::st_sf(site_id = c("S1", "S2", "S3", "S4", "S5", "S7", "S6"), cap = c(5, NA, 7, 1, NA, 2, 3), flag = c(TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE),
+                   county = c("A", "A", "B", "B", "A", "C", "C"),
+                   geometry = sf::st_sfc(pt(200, 0), pt(450, 0), pt(900, 0), pt(5000, 0), pt(0, 3100), pt(17000, 0), pt(23000, 0), crs = 5070))
+spec <- list(prefix = "site", site_id = "site_id", count = "site_count", flags = c(flag_count = "flag"),
+             numeric = list(total_cap = list(field = "cap", fn = "sum"), max_cap = list(field = "cap", fn = "max"), cap_available = list(field = "cap", fn = "available")),
+             nearest = c(nearest_site_id = "site_id"))
+get <- function(x, id, b, k) x$features[[k]][x$features$tri_facility_id == id & x$features$buffer_m == b]
+
+test_that("point proximity gives known counts, aggregates and nearest sites, including sites across administrative boundaries", {
+  x <- suppressMessages(hg_proximity(fac, sites, spec, c(300, 500, 1000), 5070))
+  expect_equal(nrow(x$features), 12)
+  expect_equal(get(x, "F1", 300, "site_count"), 1L); expect_equal(get(x, "F1", 500, "site_count"), 2L); expect_equal(get(x, "F1", 1000, "site_count"), 3L)
+  expect_equal(get(x, "F1", 1000, "total_cap"), 12); expect_equal(get(x, "F1", 1000, "max_cap"), 7); expect_equal(get(x, "F1", 500, "cap_available"), 1)
+  expect_equal(get(x, "F1", 300, "flag_count"), 1L); expect_equal(get(x, "F1", 300, "nearest_site_distance_m"), 200)
+  expect_equal(get(x, "F2", 1000, "nearest_site_distance_m"), 5000); expect_equal(get(x, "F2", 1000, "nearest_site_id"), "S4")
+  expect_true(get(x, "F1", 1000, "site_any_within_buffer")); expect_false(get(x, "F2", 1000, "site_any_within_buffer"))
+  # sites tagged with another county still count; the engine applies no administrative filter
+  expect_true("B" %in% sites$county[sites$site_id %in% x$pairs$site_id[x$pairs$tri_facility_id == "F1"]])
+  for (id in fac$tri_facility_id) expect_false(is.unsorted(x$features$site_count[x$features$tri_facility_id == id]))
+})
+
+test_that("no sites and sites without data follow explicit rules and are never silent zeros", {
+  x <- suppressMessages(hg_proximity(fac, sites, spec, c(300, 500, 1000), 5070))
+  expect_equal(get(x, "F2", 1000, "total_cap"), 0); expect_true(is.na(get(x, "F2", 1000, "max_cap")))
+  expect_true(is.na(get(x, "F3", 300, "total_cap"))); expect_equal(get(x, "F3", 300, "cap_available"), 0)
+  y <- suppressMessages(hg_proximity(fac, sites, spec, c(300, 500, 1000), 5070, empty = list(total_cap = c("na", "na"))))
+  expect_true(is.na(get(y, "F2", 1000, "total_cap")))
+  z <- suppressMessages(hg_proximity(fac, sites, spec, c(300, 500, 1000), 5070, empty = list(total_cap = c("zero", "zero"))))
+  expect_equal(get(z, "F3", 300, "total_cap"), 0)
+  expect_equal(hg_aggregate(numeric(), "sum"), 0); expect_true(is.na(hg_aggregate(c(NA_real_, NA), "sum"))); expect_equal(hg_aggregate(c(NA, 2, 3), "max"), 3)
+})
+
+test_that("ties beyond the largest buffer resolve to the lowest layer index", {
+  x <- suppressMessages(hg_proximity(fac, sites, spec, c(300, 500, 1000), 5070))
+  expect_equal(get(x, "F4", 1000, "nearest_site_distance_m"), 3000); expect_equal(get(x, "F4", 1000, "nearest_site_id"), "S7")
+})
+
+test_that("polygon layers separate containment, footprint distance and boundary distance", {
+  poly <- sf::st_sf(site_id = "P1", geometry = sf::st_sfc(sf::st_polygon(list(rbind(c(0, 5000), c(1000, 5000), c(1000, 6000), c(0, 6000), c(0, 5000)))), crs = 5070))
+  f <- sf::st_sf(tri_facility_id = c("in", "near", "far"), geometry = sf::st_sfc(pt(500, 5500), pt(500, 4800), pt(500, 0), crs = 5070))
+  ps <- list(prefix = "poly", site_id = "site_id", count = "poly_count", polygon = c(inside = "inside_poly", inside_count = "inside_poly_count", boundary = "nearest_poly_boundary_distance_m"))
+  x <- suppressMessages(hg_proximity(f, poly, ps, c(300, 1000), 5070))
+  expect_true(get(x, "in", 300, "inside_poly")); expect_equal(get(x, "in", 300, "nearest_poly_distance_m"), 0); expect_equal(get(x, "in", 300, "nearest_poly_boundary_distance_m"), 500)
+  expect_false(get(x, "near", 300, "inside_poly")); expect_equal(get(x, "near", 300, "nearest_poly_distance_m"), 200); expect_equal(get(x, "near", 300, "poly_count"), 1L)
+  expect_equal(get(x, "far", 1000, "poly_count"), 0L); expect_equal(get(x, "far", 1000, "nearest_poly_distance_m"), 5000)
+})
+
+test_that("co-location separates on-site records from external sites", {
+  rs <- sf::st_sf(site_id = c("R1", "R2", "R3"), frs_registry_id = c("110A", "110B", "110C"), rmp = TRUE, tri = c(TRUE, FALSE, FALSE), rcra_lqg = FALSE, rcra_tsd = FALSE, facility_name = c("a", "b", "c"),
+                  geometry = sf::st_sfc(pt(5, 0), pt(400, 0), pt(0, 3005), crs = 5070))
+  s <- hg_proximity_specs()$rmp
+  x <- suppressMessages(hg_proximity(fac[1:3, ], rs, s, c(300, 500, 1000), 5070))
+  expect_equal(get(x, "F1", 1000, "rmp_site_count"), 2L); expect_equal(get(x, "F1", 1000, "colocated_rmp_count"), 1L); expect_equal(get(x, "F1", 1000, "external_rmp_site_count"), 1L)
+  expect_equal(get(x, "F1", 1000, "nearest_external_rmp_distance_m"), 400); expect_equal(get(x, "F3", 300, "colocated_rmp_count"), 1L); expect_equal(get(x, "F3", 300, "external_rmp_site_count"), 0L)
+})
+
+test_that("invalid inputs stop instead of producing zero hazard", {
+  expect_error(hg_proximity(fac, sites, spec, 300, 4326), "metres")
+  expect_error(hg_proximity(fac, sites[0, ], spec, 300, 5070), "empty")
+  d <- sites; d$site_id[2] <- "S1"; expect_error(hg_proximity(fac, d, spec, 300, 5070), "unique")
+  e <- sites; sf::st_geometry(e)[[3]] <- sf::st_point(); expect_error(hg_proximity(fac, e, spec, 300, 5070), "empty or invalid")
+  b <- sf::st_sf(site_id = "B", geometry = sf::st_sfc(sf::st_polygon(list(rbind(c(0, 0), c(10, 10), c(10, 0), c(0, 10), c(0, 0)))), crs = 5070))
+  expect_error(hg_proximity(fac, b, list(prefix = "b", site_id = "site_id", count = "b_count", polygon = c(inside = "i", inside_count = "ic", boundary = "bd")), 300, 5070), "empty or invalid")
+  g <- fac; g$tri_facility_id[2] <- NA; expect_error(hg_proximity(g, sites, spec, 300, 5070), "Facility identifiers")
+  x <- suppressMessages(hg_proximity(fac, sites, spec, c(300, 1000), 5070))
+  expect_equal(names(hg_proximity_layout(x$features, list(count_renamed = "site_count"))), "count_renamed")
+  expect_error(hg_proximity_layout(x$features, list(a = "not_there")), "not produced")
+})
+
+test_that("county proximity features reproduce the frozen Mecklenburg tables for all eight sources", {
+  cfg <- hg_config("nc_ian_2022"); v <- hg_proximity_variant(cfg, "county_2026_08"); specs <- hg_proximity_specs()
+  cty <- hg_read(fx("drive", "nc_counties_fips.gpkg")); tri <- rd(fx("drive", "nc_tri_facility_fips_2022.csv")); tri$latitude <- as.numeric(tri$latitude); tri$longitude <- as.numeric(tri$longitude)
+  m <- tri[tri$county_geoid == v$region, ]; b <- cfg$profile$inventory_layers$afo_coordinate_bounds
+  lay <- function(src, f) suppressMessages(hg_hazard_layer(fx("drive", f), src, cty, 5070, target = "37119", bounds = b))$data
+  mr <- rd(fx("drive", "nc_mrds_sites_classified.csv")); mr$latitude <- as.numeric(mr$latitude); mr$longitude <- as.numeric(mr$longitude)
+  L <- list(mrds = hg_points(mr), afo = lay("SRC08", "nc_deq_afo_access_20260831.csv"), superfund = lay("SRC09", "epa_superfund_npl_nc_boundaries_access_20260831.geojson"),
+    brownfields = lay("SRC10", "nc_deq_brownfields_boundaries_access_20260831.geojson"), wastewater = lay("SRC11", "nc_deq_npdes_wastewater_access_20260831.geojson"),
+    rmp = lay("SRC12", "epa_frs_rmp_access_20260901.geojson"), substation = lay("SRC13", "hifld_substations_oct2022_access_20260901.geojson"), hospital = lay("SRC14", "hifld_hospitals_access_20260901.geojson"))
+  for (nm in names(L)) {
+    r <- suppressMessages(hg_proximity(m, L[[nm]], specs[[nm]], cfg$profile$buffers_m, 5070, empty = v$empty[[nm]] %||% list())); ref <- rd(fx("p3", paste0("meck_", nm, "_features.csv")))
+    f <- r$features[match(paste(ref$tri_facility_id, ref$buffer_m), paste(r$features$tri_facility_id, r$features$buffer_m)), ]
+    bad <- 0
+    for (k in setdiff(intersect(names(f), names(ref)), c("tri_facility_id", "buffer_m"))) { a <- f[[k]]; y <- ref[[k]]
+      ok <- if (is.numeric(a)) (is.na(a) & (is.na(y) | y == "NA")) | abs(a - suppressWarnings(as.numeric(y))) <= 1e-6 * pmax(1, abs(a)) else (is.na(a) & is.na(y)) | toupper(as.character(a)) == toupper(y)
+      bad <- bad + sum(!(ok %in% TRUE)) }
+    expect_equal(bad, 0, label = paste(nm, "mismatching cells"))
+    pr <- rd(fx("p3", paste0("meck_", nm, "_pairs.csv"))); expect_equal(nrow(r$pairs), nrow(pr), label = paste(nm, "pairs"))
+  }
+})
+
+test_that("statewide features reproduce the frozen table except documented differences", {
+  cfg <- hg_config("nc_ian_2022"); v <- hg_proximity_variant(cfg, "statewide_2026_09"); specs <- hg_proximity_specs()
+  cty <- hg_read(fx("drive", "nc_counties_fips.gpkg")); tri <- rd(fx("drive", "nc_tri_facility_fips_2022.csv")); tri$latitude <- as.numeric(tri$latitude); tri$longitude <- as.numeric(tri$longitude)
+  b <- cfg$profile$inventory_layers$afo_coordinate_bounds; lay <- function(src, f) suppressMessages(hg_hazard_layer(fx("drive", f), src, cty, 5070, target = "37119", bounds = b))$data
+  mr <- rd(fx("drive", "nc_mrds_sites_classified.csv")); mr$latitude <- as.numeric(mr$latitude); mr$longitude <- as.numeric(mr$longitude)
+  S <- list(mrds = hg_points(mr), brownfields = lay("SRC10", "nc_deq_brownfields_boundaries_access_20260914.geojson"), wastewater = lay("SRC11", "nc_deq_npdes_wastewater_access_20260914.geojson"),
+    rmp = lay("SRC12", "epa_frs_rmp_access_20260914.geojson"), substation = lay("SRC13", "hifld_substations_oct2022_access_20260914.geojson"),
+    hospital = lay("SRC14", "hifld_hospitals_access_20260914.geojson"), afo = lay("SRC08", "nc_deq_afo_access_20260914.csv"), superfund = lay("SRC09", "epa_superfund_npl_nc_boundaries_access_20260914.geojson"))
+  t <- suppressMessages(hg_proximity_table(tri, S[v$sources], specs, cfg$profile$buffers_m, 5070, empty = v$empty, layouts = v$layouts))
+  ref <- rd(rf("processed__exposure_features__nc_hazardgraph_features_2022.csv")); f <- t$features[match(paste(ref$tri_facility_id, ref$buffer_m), paste(t$features$tri_facility_id, t$features$buffer_m)), ]
+  expect_equal(nrow(t$features), 2328); diffs <- c()
+  for (k in setdiff(intersect(names(f), names(ref)), c("tri_facility_id", "buffer_m"))) { a <- f[[k]]; y <- ref[[k]]
+    ok <- if (is.numeric(a)) (is.na(a) & (is.na(y) | y == "NA")) | abs(a - suppressWarnings(as.numeric(y))) <= 1e-6 * pmax(1, abs(a)) else (is.na(a) & is.na(y)) | toupper(as.character(a)) == toupper(y)
+    if (any(!(ok %in% TRUE))) diffs[k] <- sum(!(ok %in% TRUE)) }
+  # EV10: coastal wastewater permits outside the cartographic county file; EV14: trauma rule of the unpreserved statewide script
+  expect_equal(diffs[order(names(diffs))], c(nearest_wastewater_distance_m = 3, trauma_hospital_count = 2, wastewater_flow_available_count = 1, wastewater_max_asbuilt_flow_mgd = 1,
+    wastewater_minor_count = 1, wastewater_site_count = 1, wastewater_total_asbuilt_flow_mgd = 1))
+})

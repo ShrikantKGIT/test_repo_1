@@ -55,19 +55,29 @@ universal:
     gdal_version: 3.8.4
     amadeus_repository: https://github.com/NIEHS/amadeus.git
     amadeus_commit: 308b153ce2a094ae6b1b5ca9b4e0e12b14dbb84d
-    stormwindmodel_repository: https://github.com/geanders/stormwindmodel
-    stormwindmodel_commit: null           # unresolved; version 0.1.5.9 observed
+    wind_model:
+      package: stormwindmodel
+      repository: https://github.com/geanders/stormwindmodel
+      version: 0.1.5.9
+      commit: 03e80bebdb96e9f24978e1174218c7b2688f8516   # "Fix gust duration calculation", 2025-02-05; reproduces the Harvey validation tables (Phase 3)
+      dependency_weathermetrics: {version: 1.2.2, commit: 52643efaa2dda36632fc721815913d14e1a7c5bf}
+      settings: {tint: 0.25, gust_duration_cut: 20, sust_duration_cut: 20, max_dist: 2222.4}   # package defaults used by the original calls
+      assumptions: Willoughby wind profile; gradient-to-surface reduction 0.9 over water (Knaff), x0.8 over land; gust factor 1.49; land/sea from the package landmask
+      units: {input_wind: kt, output_wind: m/s, durations: minutes, distance: km}
     archive_drive_path: Science_Fair/ScienceFairProject2027/HazardGraph/Colab_R_libraries/colab_r_libraries.zip
     archive_manifest_member: root/R/local-library/hazardgraph_manifest.rds
     archive_library: ~/R/local-library
     system_commands: [gdal-config, zip, unzip, git]
+    proj_network: false                   # PROJ grid downloads disabled for sf and terra; original Colab state not recorded
     packages:
       core: [yaml, readr, digest, jsonlite]
       spatial: [sf]
       acquisition: [curl, googledrive, xml2]
       incidents: [readxl]
       pipeline: [targets, dplyr, tidyr, ggplot2, terra]
-      analysis_later: [gmp, igraph, lpSolve, RANN, geosphere, stringdist, prism, stormwindmodel, amadeus]
+      exposure: [RANN, prism, foreign, units, stormwindmodel, weathermetrics]
+      matching: [stringdist]
+      analysis_later: [gmp, igraph, lpSolve, geosphere, amadeus]
       exploratory: [ranger, pROC, PRROC]
   storage:
     data_root_colab: /content/hazardgraph_repro
@@ -77,6 +87,19 @@ universal:
       - Science_Fair/ScienceFairProject2027/HazardGraph/Amadeus_Cloud_Downloads
       - Science_Fair/ScienceFairProject2027/HazardGraph/scripts
       - Science_Fair/ScienceFairProject2027/HazardGraph/Colab_R_libraries
+  storms:
+    hurdat2_header_pattern: "^[A-Z]{2}[0-9]{6},"
+    missing_value_rule: negative values (-999, -99) are missing; reported zero radii stay zero
+    catalog_regions: CONUS states plus DC from the cartographic state boundary (cb_2022_us_state_500k)
+    catalog_threshold_km: [0, 100, 200, 300]
+    study_distance_km: 300
+    state_exposure_km: 200
+    categories_kt: {TS: 34, H1: 64, H2: 83, H3: 96, H4: 113, H5: 137}
+    knots_to_ms: 0.514444
+    observed_vs_modelled: observed best-track properties, modelled wind fields, screening thresholds and measured station winds are stored in separate columns and tables
+  proximity:
+    engine: 08_proximity hg_proximity (indexed candidate pairs within the largest buffer, exact distances)
+    unavailable_layer: stop; an empty or missing hazard layer is never scored as zero hazard
   regression_tolerance:
     counts: 0
     scores: 0                     # integer-exact outputs must match exactly
@@ -116,7 +139,80 @@ profiles:
       context: ian_context_score_equal
       inventory_sources: [mrds, brownfields, wastewater, rmp, afo, superfund]
       release_magnitude: separate analysis, excluded from composite
+    exposure:
+      corridor_crs: 5070                           # script 12: planar distance to the track line
+      radius_earth_nm: 3440.065                    # script 16: great-circle distance and bearing per best-track fix
+      radius_time_basis: date_truncated            # original script 16 parsed fix times to dates (EV16); corrected basis is 'fix'
+      screening_labels: [64kt_hurricane_force, 50kt_strong_tropical_storm, 34kt_tropical_storm, 100mi_screening_only, outside_100mi_screening]
+      statewide_wind_radius: separate analysis configured under nc_ian_statewide_wind
+    proximity:
+      sources: [mrds, brownfields, wastewater, rmp, substation, hospital, afo, superfund]
+      facility_registry: null                      # the original county run had no registry field; co-location by distance only
+      variants:
+        county_2026_08:
+          region_county_fips: "37119"
+          snapshot_dates: {afo: "20260831", superfund: "20260831", brownfields: "20260831", wastewater: "20260831", rmp: "20260901", substation: "20260901", hospital: "20260901"}
+          empty:                                    # original scripts 28 and 31 wrote zero flow for no sites and for sites without flow data (EV15)
+            wastewater:
+              wastewater_total_asbuilt_flow_mgd: [zero, zero]
+              wastewater_major_asbuilt_flow_mgd: [zero, zero]
+              wastewater_max_asbuilt_flow_mgd: [zero, zero]
+          layout: canonical
+        statewide_2026_09:
+          region_county_fips: null
+          snapshot_dates: {all: "20260914"}
+          produced_by: unpreserved version of script 41 (EV14)
+          empty:
+            wastewater:
+              wastewater_total_asbuilt_flow_mgd: [na, na]
+              wastewater_max_asbuilt_flow_mgd: [na, na]
+            substation:
+              substation_total_lines: [na, na]
+            hospital:
+              hospital_total_beds: [na, na]
+          layout:
+            mrds: {mrds_site_count: mrds_site_count, mrds_any_within_buffer: mrds_any_within_buffer, nearest_mrds_distance_m: nearest_mrds_distance_m, mrds_base_metal_count: mrds_base_metal_count,
+                   mrds_construction_aggregate_count: mrds_construction_aggregate_count, mrds_ferrous_metal_count: mrds_ferrous_metal_count, mrds_industrial_mineral_count: mrds_industrial_mineral_count,
+                   mrds_mixed_metal_count: mrds_mixed_metal_count, mrds_mixed_resource_count: mrds_mixed_resource_count, mrds_other_or_unknown_count: mrds_other_unknown_count, mrds_precious_metal_count: mrds_precious_metal_count}
+            brownfields: {brownfields_site_count: brownfield_project_count, brownfields_any_within_buffer: brownfield_any_within_buffer, nearest_brownfields_distance_m: nearest_brownfield_distance_m}
+            wastewater: {wastewater_site_count: wastewater_site_count, wastewater_any_within_buffer: wastewater_any_within_buffer, nearest_wastewater_distance_m: nearest_wastewater_distance_m,
+                         wastewater_major_count: wastewater_major_count, wastewater_minor_count: wastewater_minor_count, wastewater_flow_available_count: wastewater_flow_available_count,
+                         wastewater_total_asbuilt_flow_mgd: wastewater_total_asbuilt_flow_mgd, wastewater_max_asbuilt_flow_mgd: wastewater_max_asbuilt_flow_mgd}
+            rmp: {rmp_site_count: rmp_site_count, rmp_any_within_buffer: rmp_any_within_buffer, nearest_rmp_distance_m: nearest_rmp_distance_m}
+            substation: {substation_site_count: substation_site_count, substation_any_within_buffer: substation_any_within_buffer, nearest_substation_distance_m: nearest_substation_distance_m,
+                         substation_voltage_available_count: substation_voltage_available_count, substation_max_voltage: substation_max_voltage_kv,
+                         substation_line_available_count: substation_line_count_available_count, substation_total_lines: substation_total_lines}
+            hospital: {hospital_site_count: hospital_site_count, hospital_any_within_buffer: hospital_any_within_buffer, nearest_hospital_distance_m: nearest_hospital_distance_m,
+                       open_hospital_count: open_hospital_count, hospital_bed_available_count: hospital_beds_available_count, hospital_total_beds: hospital_total_beds,
+                       trauma_hospital_count: trauma_hospital_count, helipad_hospital_count: helipad_hospital_count}
+            afo: {afo_site_count: afo_site_count, afo_any_within_buffer: afo_any_within_buffer, nearest_afo_distance_m: nearest_afo_distance_m}
+            superfund: {superfund_site_count: superfund_site_count, superfund_any_within_buffer: superfund_any_within_buffer, nearest_superfund_distance_m: nearest_superfund_distance_m}
+    environment:
+      cdl_classes:                                  # script 14 broad classes (USDA CDL codes)
+        cropland: [[1, 61], [66, 77], [200, 254]]
+        pasture_hay: [62, 176]
+        forest: [63, [141, 143]]
+        shrub_grass: [64, 152, 171]
+        barren: [65, 131]
+        developed: [82, [121, 124]]
+        water: [83, 111, 112]
+        wetlands: [87, 190, 195]
+        aquaculture: [92]
+      county_boundary_required: tiger_line_2022     # EV10: tl_2022_us_county, STATEFP 37; unresolved, cartographic file differs for 12 records
     regression_reference_groups: [nc_ian_prototype, nc_statewide_features]
+
+  nc_ian_statewide_wind:
+    description: Statewide North Carolina reported wind-radius exposure for Hurricane Ian; separate from the 100-mile screening prototype
+    state_abbr: NC
+    state_fips: "37"
+    year: 2022
+    storm_id: AL092022
+    facility_universe: TRI 2022 reporters in NC with valid coordinates
+    expected_facilities: 776
+    wind_radii_kt: [34, 50, 64]
+    radius_time_basis: date_truncated               # EV16
+    expected_observation_rows: 31040
+    regression_reference_groups: [nc_statewide_features]
 
   tx_harvey_2017:
     description: Hurricane Harvey environmental reconstruction for Texas FRS facilities
@@ -131,7 +227,10 @@ profiles:
       land_sea: stormwindmodel::check_over_land
       validation_asos_stations: [CRP, RKP, PSX, PKV, NGP, RAS, HOU, VCT, IAH, GLS]
       validation_window_utc: ["2017-08-17", "2017-09-04"]
-      sticknet_validation: excluded_until_sourced  # evidence EV03
+      validation_land_sea: all_land                 # original cells 246 and 248 set glandsea = TRUE for every station, including two landmask water points (EV18)
+      sticknet_validation: provisional               # EV03: values typed in research log cell 248; published summary is Fernandez-Caban et al. 2019 BAMS Tables 1-2
+      sticknet_file: config/sticknet_harvey.csv
+      reconstruction: retrospective best-track reconstruction; not a forecast
     rainfall:
       product: PRISM daily ppt 4km
       dates: ["2017-08-25", "2017-09-01"]
@@ -140,6 +239,12 @@ profiles:
       counties: all Texas counties containing profile facilities
     population_radius_m: 1000
     population_method: full population of blocks intersecting the buffer (no areal weighting)
+    population_vintage_rule: latest_before_year       # latest decennial census strictly before the storm year
+    flood_semantics: FEMA zones are regulatory susceptibility, not observed flooding
+    grid:
+      registry_year_pivot: 26                       # two-digit FRS CREATE_DATE years <= 26 are 20xx
+      coordinate_bounds: {lat: [24, 50], lon: [-125, -66]}
+      batch_size: 2000
     regression_reference_groups: [harvey_environment]
 
   tx_12_storms:
@@ -160,6 +265,10 @@ profiles:
       - {id: AL022024, name: BERYL}
     storm_selection_rule: storms with at least one TCEQ air emission positive  # outcome availability influenced selection (EV11)
     storm_selection_use: regression reproduction only; confirmatory analyses need a storm set fixed without outcome data
+    cohort:
+      basis: explicit storm list reproduced from the original study
+      outcome_dependent: true
+      alternative_rule: {states: [TX], max_distance_km: 200, years: [2004, 2024], outcome_dependent: false}   # outcome-independent cohort for confirmatory work
     development_storm: AL092017
     expected_facility_storm_rows: 535261
     max_track_distance_km: 200
@@ -223,10 +332,24 @@ profiles:
         TX: {Unique: 9, Ambiguous: 8, Unmatched: 8}
       label_status: pending human review          # evidence EV01
     matching:
-      address_similarity_threshold: 0.90          # provisional, selected against EV01 labels
+      address_similarity_threshold: 0.90          # provisional, selected against EV01 labels; not an optimized value
       threshold_grid: [0.85, 0.99, 0.01]
+      company_similarity_b3: 0.80
+      address_similarity_b5: 0.85
+      company_jaro_b7: 0.85
+      company_substring_min_chars: 5
+      jaro_prefix_weight: 0                         # stringdist method jw, p = 0 (plain Jaro)
+      rules: [B1, B2, B3, B4, B5, B6, B7, B8]
+      evidence_states: [algorithmic_candidate, provisional_llm_review, human_reviewed, source_verified, ambiguous, rejected, unresolved]
+      reference_exclusions: [HG138]                 # original exclusion; reason recorded in the provisional review notes (EV05)
     attribution:
       distance_thresholds_km: [50, 100, 150, 200, 300, 500]
+      explicit_name_lag_days: 45
+      spatial_km: 200
+      state_proximity_km: 200
+      pilot_lag_days: 90
+      pilot_date_formats: ["%m/%d/%Y"]
+      name_pattern: "\\b(HURRICANE|TROPICAL STORM|STORM)\\s+{name}\\b"
     nrc:
       sheets: [INCIDENT_COMMONS, INCIDENT_DETAILS, MATERIAL_INVOLVED, CALLS]
       screen_types: [FIXED, STORAGE TANK]
@@ -247,4 +370,8 @@ profiles:
       rn_invalid: [RN000000000]
       epa_id_pattern: "^[A-Z]{2}[A-Z0-9]{10}$"
       air_scrape_commit: 73e4e534f15bce27f4540b37a3ee387434de6d10
+      air_candidate_lag_days: 45
+      positive_mass_units: [POUNDS, LBS, TONS, KILOGRAMS, KG, GRAMS]
+      positive_exclude_contaminant: OPACITY
+      positive_report_type: FINAL
     regression_reference_groups: [nrc_national_processing, facility_storm_association]

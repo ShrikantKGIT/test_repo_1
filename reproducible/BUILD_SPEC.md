@@ -1,6 +1,6 @@
 # HazardGraph reproducible pipeline: build specification
 
-Status: **Phase 2 implemented; verification partial.** Modules 01-05 exist and were tested outside the Colab runtime (R 4.3.3) against controlled fixtures and frozen references (section 13). They have not yet run in the Colab R 4.6.2 runtime, so Phase 2 does not meet the completion rule in section 12. Modules 06-18, `_targets.R`, `run.R`, the test script and the notebook are not implemented. No scientific result beyond the intake and inventory tables listed in section 13 has been reproduced.
+Status: **Phase 3 implemented; verification partial.** Modules 01-10 exist. Modules 06-10 were tested in R 4.3.3 against known-answer fixtures and frozen references (section 14); several regressions are blocked by unavailable inputs, and none of the modules has run in the Colab R 4.6.2 runtime, so Phase 3 does not meet the completion rule in section 12. Modules 11-18, `_targets.R`, `run.R`, the assembled test script and the notebook are not implemented. Reproducing a frozen output does not verify the scientific evidence behind it (section 9).
 
 ## 1. Research baseline
 
@@ -131,13 +131,13 @@ These values describe the saved artifacts. They become reproduction targets in l
 
 ## 8. Reproducibility gaps (to resolve in later phases)
 
-1. **Unpinned code sources.** The AMADEUS installer resolves `main` (observed commit 308b153). stormwindmodel is installed from the GitHub default branch (0.1.5.9). Pin both commits and generate `renv.lock` from the verified runtime manifest (`hazardgraph_manifest.rds` inside the runtime archive).
+1. **Unpinned code sources.** The AMADEUS installer resolves `main` (observed commit 308b153); pin it and generate `renv.lock` from the verified runtime manifest (`hazardgraph_manifest.rds` inside the runtime archive). Phase 3 pinned stormwindmodel to 0.1.5.9 at commit `03e80bebdb96e9f24978e1174218c7b2688f8516` (the notebook's revision 03e80be, default-branch head) with weathermetrics 1.2.2; this commit reproduces the frozen wind tables, and the installer must install it.
 2. **Runtime package gaps.** httr, readxl, stringdist, stringr, igraph, RANN, geosphere, gmp, prism and stormwindmodel are used by the research but absent from the installer package list. Modules 01-05 no longer need httr or stringr; readxl is required, and the others are checked as the `analysis_later` group. Their presence in the 178-package archive is still unconfirmed.
 3. **Outcome data from an unofficial mirror.** The TCEQ air emission events come from `greg-randall/tceq-air-quality-events`. Phase 2 recovered the version: the Drive copies match the blobs at commit `73e4e534` byte for byte in size, and both files are now pinned with sha256. Reconciliation with official TCEQ records remains open.
 4. **FRS national single file.** It was uploaded manually with no origin URL, release date or checksum. Phase 2 found no download code or URL anywhere in the original work; its origin stays undocumented. Registry year is parsed from a two-digit CREATE_DATE year with pivot 26 (research log) or R `%y` (script 48); 04_facilities exposes the pivot and records the rule per record.
 5. **Snapshot sources.** ArcGIS and Socrata sources are named by access date (`Sys.Date()`). Later snapshots differ in content, for example Brownfields and NPDES. The statewide build uses `access_20260914`. Every raw ArcGIS snapshot on Drive now has a sha256 in `manifests/source_snapshots.csv`; refreshes register new candidate snapshots.
-6. **Missing checksums.** MRDS, PRISM, NFHL, Census blocks, FRS state file, TCEQ Socrata extracts and ASOS responses still lack checksums; files over 10 MB need hashing in Colab. The historical TRI archive md5 values were recovered from `tri_history_audit.csv`. The county file registered as TIGER/Line has the cartographic-boundary schema (EV10).
-7. **Unsourced or manual data.** The Harvey StickNet values are typed into the notebook (EV03), and there are hand-picked IDs and keyword searches (EV04, EV05).
+6. **Missing checksums.** MRDS, PRISM, NFHL, Census blocks, FRS state file, TCEQ Socrata extracts and ASOS responses still lack checksums; files over 10 MB need hashing in Colab. The historical TRI archive md5 values were recovered from `tri_history_audit.csv`. The county file registered as TIGER/Line has the cartographic-boundary schema (EV10); Phase 3 identified the required file as `tl_2022_us_county.zip` (TIGER/Line 2022, national county level, STATEFP 37), which is neither on Drive nor reachable from the build environment.
+7. **Unsourced or manual data.** The Harvey StickNet values are typed into the notebook (EV03); Phase 3 located the published summary (Fernandez-Caban et al. 2019, BAMS, Tables 1-2) but not the raw data release, so both record sets stay provisional. There are also hand-picked IDs and keyword searches (EV04, EV05).
 8. **Unconfirmed labels.** The 150-case benchmark labels are LLM-assisted preliminary reviews with human review pending (EV01), and the TCEQ review queue is entirely Pending (EV02). Matching metrics and the provisional B8 threshold (0.90) rest on EV01.
 9. **Outcome-dependent storm selection.** The 12-storm cohort consists of storms with at least one TCEQ air positive, so outcome availability influenced selection (EV11). The cohort is kept for regression reproduction only.
 10. **Lost intermediates.** Harvey DP stage files (`harvey_dp_*`) and the outputs of Drive scripts 43-47 were written only to the Colab session and are not on Drive.
@@ -151,9 +151,9 @@ These values describe the saved artifacts. They become reproduction targets in l
 
 ## 9. LLM-dependent and undocumented research activities
 
-`manifests/evidence_register.csv` lists thirteen items (EV01-EV13) with acceptance criteria and an `evidence_status`. EV09-EV13 record undocumented research decisions found in Phase 2, each with the original decision, its evidence status and the proposed correction. Migration rules:
+`manifests/evidence_register.csv` lists twenty items (EV01-EV20) with acceptance criteria and an `evidence_status`. EV09-EV13 record undocumented research decisions found in Phase 2 and EV14-EV20 those found in Phase 3, each with the original decision, its evidence status and the proposed correction. Migration rules:
 
-- Evidence statuses are `source_record`, `programmatic_candidate`, `provisional_llm_review`, `pending_human_review` and `human_verified`. Every incident and review record carries `confirmed_release = FALSE` until independent evidence is documented.
+- Evidence statuses are `source_record`, `programmatic_candidate`, `provisional_llm_review`, `pending_human_review` and `human_verified`. Every incident and review record carries `confirmed_release = NA` with `release_verification = not_independently_verified` until independent evidence is documented; NA never means confirmed absence, and `hg_release_confirmed()` counts a release only when it is independently verified (EV19). Matching keeps separate states: algorithmic_candidate, provisional_llm_review, human_reviewed, source_verified, ambiguous, rejected and unresolved.
 - LLM-assisted labels and notes are never used as ground truth. They may be kept as historical context in private storage, but metrics are computed only from human-confirmed reviews that follow the `benchmark_review` schema.
 - Evidence files that contain incident narratives, review notes or third-party pages stay in private Drive storage. `evidence/` in this public repository holds only checksums, decision records and acceptance criteria.
 - Analyses requested by external reviews (EV07, EV08) are reproduced programmatically, and their hypotheses and metrics are fixed in `study.yml` before rerunning.
@@ -177,9 +177,9 @@ These values describe the saved artifacts. They become reproduction targets in l
 
 ## 12. Phase plan
 
-- **Phase 2 (current):** 01_setup, 02_utils, 03_acquire, 04_facilities and 05_incidents; acquisition manifests for all sources. Open items: run the module tests in Colab, verify the runtime archive manifest, generate `renv.lock` from it, and hash the files over 10 MB.
-- **Phase 3:** 06-09 (storms, environment, proximity, exposure), with regression against the NC and Harvey references.
-- **Phase 4:** 10-12 (matching, historical, scoring), regression against the NRC, association and historical scoring references, and human review procedures for EV01 and EV02.
+- **Phase 2 (done):** 01_setup, 02_utils, 03_acquire, 04_facilities and 05_incidents; acquisition manifests for all sources. Open items: run the module tests in Colab, verify the runtime archive manifest, generate `renv.lock` from it, and hash the files over 10 MB.
+- **Phase 3 (current):** 06-10 (storms, environment, proximity, exposure, matching), with regression against the NC, Harvey, Texas, NRC and TCEQ references. Open items: section 14.
+- **Phase 4:** 11-12 (historical, scoring), regression against the historical scoring references, and human review procedures for EV01 and EV02.
 - **Phase 5:** 13-17 (certification, turnover, validation, verification, sensitivity), with exact regression against the 2026-12-19 results.
 - **Phase 6:** 18 reporting, `_targets.R`, `run.R`, the notebook, the full test suite and an end-to-end run report.
 
@@ -213,3 +213,33 @@ Regression results against frozen references (stable identifiers, all shared col
 The 12 county-boundary differences are consistent with the original outputs having used full TIGER/Line counties while Drive holds a cartographic-boundary file (EV10). They are reported, not corrected.
 
 Blocked by unavailable inputs (files over the 10 MB transfer limit or not persisted): NRC annual workbooks, MRDS archive, FRS national file, historical TRI archives, full TCEQ spills extract, TIGER/Line county snapshot and the Colab runtime archive. The corresponding frozen references are registered for later comparison.
+
+## 14. Phase 3 implementation record
+
+New modules: `06_storms.R` (10 functions), `07_environment.R` (11), `08_proximity.R` (7), `09_exposure.R` (13) and `10_matching.R` (31). They reuse 14 functions from 01-05, including the normalisers, similarity, point, transform, QA, county join, archive, registry-year and review-record functions.
+
+Changes to modules 01-05 (each documented in `manifests/evidence_register.csv` or here):
+
+1. `01_setup.R`, shared interface extension: `hg_proj_network()` switches PROJ network grid downloads for sf and terra, and `hg_init()` applies `universal.runtime.proj_network` (default false). With the PROJ CDN unreachable, terra returned NaN coordinates.
+2. `02_utils.R`, verified defect: `hg_qa_stop()` built its failure subset with `==`, which produced NA rows when a status was NA; it now treats NA status as a failure.
+3. `05_incidents.R`, interface change (EV19): `confirmed_release` is NA with `release_verification`, and `hg_release_confirmed()` is the only test for a confirmed release. The Phase 2 test logic was updated, and the acquisition test now expects the registered ASOS snapshot (SRC22).
+
+Executable test logic for all ten modules is kept in `tests/logic/` as testthat `.txt` files (no standalone R scripts); `manifests/phase3_verification.csv` records each test with its inputs, method, expected and observed values, outcome and category. Run in R 4.3.3 on Ubuntu 24.04 (GDAL 3.8.4, PROJ 9.4.0, GEOS 3.12.1): 101 tests, 772 expectations, 0 failures, 15 skipped as blocked. Modules 06-10 account for 50 tests: 33 known-answer fixtures, 10 regressions against original data and 7 blocked.
+
+Regression results (stable identifiers, all shared columns):
+
+| Reference | Result |
+| --- | --- |
+| HURDAT2 Ian track, catalogue, state exposure | 40 fixes identical; catalogue metrics identical; distances within 0.0014 km; 1,822 state-exposure rows |
+| Ian corridor and wind-radius exposure | 602 facilities within 100 miles; 776 summaries and 31,040 observations identical with the original date-truncated timing (EV16) |
+| Mecklenburg CDL, hazard levels, release features, eight proximity sources | identical (192 facility-buffer rows; pair counts identical) with the county variant (EV15) |
+| Statewide features (2,328 rows) | identical except wastewater at 1 count row and 3 nearest distances (EV10) and trauma counts at 2 rows (EV14) |
+| Harvey station, StickNet and land-water wind tables | within 1e-9 at the pinned commit with all validation points as land (EV18) |
+| Texas wind, integration and final QC | 5 of 12 storms identical (95,711 rows, 95,691 score-ready); the 535,323 / 535,261 totals are not fully reproduced |
+| B1-B6, summary, B8 sweep, final statuses | identical for FL, LA, NC, NJ, TX; NY evidence blocked |
+| Benchmark sample and reference | identical 150-case sample (seed 2027); 32 reference cases; HG138 kept and flagged (EV05) |
+| Pilot association, national attribution | 378 pilot pairs identical; ExplicitName identical (1,920); distance-based methods differ only for incidents that need blocked coordinates |
+| Pilot candidates, registry reconciliation | 6 candidates and 96 ranked rows identical |
+| TCEQ air candidates, exposure, positive pairs | 991, 203 and 132 identical; still programmatic candidates (EV02) |
+
+Blocked: Colab runtime; TIGER/Line 2022 county file; FRS national and state snapshots (Harvey and remaining Texas grids, B7/B8 similarity recomputation, TCEQ program links); NY candidate evidence; PRISM, Census, FEMA and CropScape downloads; component files of seven Texas storms; the StickNet raw data release.

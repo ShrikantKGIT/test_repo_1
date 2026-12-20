@@ -1,0 +1,142 @@
+cty <- hg_read(fx("drive", "nc_counties_fips.gpkg"))
+ref_csv <- function(f) read.csv(fx("drive", f), colClasses = "character", na.strings = c("", "NA"))
+test_that("TRI 2022 NC facilities and FIPS match the frozen statewide table", {
+  t <- hg_tri_tables(fx("drive", "tri_raw_2022_NC.csv"), 2022, "NC")
+  f <- hg_facility_counties(t$facilities, cty, 5070, target = "37119", boundary_recovery = FALSE)
+  ref <- ref_csv("nc_tri_facility_fips_2022.csv")
+  expect_equal(nrow(f), nrow(ref)); expect_setequal(f$tri_facility_id, ref$tri_facility_id)
+  m <- merge(f, ref, by = "tri_facility_id", suffixes = c("", ".ref"))
+  for (k in c("facility_name", "street_address", "city", "county", "zip", "county_geoid", "state_fips", "census_county")) expect_identical(m[[k]], m[[paste0(k, ".ref")]], label = k)
+  expect_equal(m$latitude, as.numeric(m$latitude.ref)); expect_equal(m$longitude, as.numeric(m$longitude.ref))
+  expect_identical(m$valid_coordinates, as.logical(m$valid_coordinates.ref))
+  raw <- as.data.frame(readr::read_csv(fx("drive", "tri_raw_2022_NC.csv"), col_types = readr::cols(.default = "c"), name_repair = "minimal", progress = FALSE))
+  frs <- trimws(raw[[3]][match(f$tri_facility_id, trimws(raw[[2]]))]); frs[frs %in% c("", "NA", "NULL")] <- NA
+  expect_identical(f$frs_registry_id, toupper(frs)); expect_gt(sum(grepl("^[0-9]{12}$", f$frs_registry_id)), 700)
+  assign("tri_qa", t$qa, envir = globalenv())
+})
+test_that("TRI 2022 chemical quantities match the frozen chemical table", {
+  t <- hg_tri_tables(fx("drive", "tri_raw_2022_NC.csv"), 2022, "NC")
+  ref <- ref_csv("nc_tri_chemicals_fips_2022.csv")
+  expect_equal(nrow(t$chemicals), nrow(ref))
+  a <- t$chemicals[order(t$chemicals$doc_ctrl_num), ]; b <- ref[order(ref$doc_ctrl_num), ]
+  expect_identical(a$doc_ctrl_num, b$doc_ctrl_num)
+  for (k in c("fugitive_air", "stack_air", "total_air", "water", "underground", "land", "onsite_release", "offsite_release", "transfer_total", "production_waste"))
+    expect_equal(a[[k]], as.numeric(b[[k]]), label = k)
+  for (k in c("tri_chem_id", "cas_number", "unit_of_measure", "dominant_pathway", "classification")) expect_identical(a[[k]], b[[k]], label = k)
+})
+ref_tbl <- function(f) as.data.frame(readr::read_csv(fx("drive", f), col_types = readr::cols(.default = "c"), progress = FALSE))
+# Compare every shared column by stable identifier; returns identifiers whose values differ
+afo_bounds <- hg_config("nc_ian_2022")$profile$inventory_layers$afo_coordinate_bounds
+layer_diff <- function(src, raw, ref, idc) {
+  r <- sf::st_drop_geometry(hg_hazard_layer(fx("drive", raw), src, cty, 5070, target = "37119", bounds = afo_bounds)$data); ref <- ref_tbl(ref)
+  names(ref)[names(ref) == "intersects_mecklenburg"] <- "intersects_target"
+  out <- list(missing = setdiff(ref[[idc]], r$site_id), extra = setdiff(r$site_id, ref[[idc]]), columns = list())
+  m <- merge(r, ref, by.x = "site_id", by.y = idc, suffixes = c("", ".ref"))
+  for (k in intersect(setdiff(names(r), "site_id"), names(ref))) {
+    a <- m[[k]]; b <- m[[paste0(k, ".ref")]]
+    same <- if (is.numeric(a)) (is.na(a) & is.na(b)) | abs(a - as.numeric(b)) <= 1e-9 * pmax(1, abs(a)) else if (is.logical(a)) (is.na(a) & is.na(b)) | toupper(a) == toupper(b) else (is.na(a) & is.na(b)) | a == b
+    same[is.na(same)] <- FALSE
+    if (any(!same)) out$columns[[k]] <- sort(m$site_id[!same])
+  }
+  out$compared <- nrow(m); out$shared <- length(intersect(names(r), names(ref))); out
+}
+boundary_note <- "county boundary version: Drive geography is cartographic 500k; frozen layer outputs match full TIGER/Line"
+test_that("Superfund NPL standardisation matches the frozen processed table", {
+  d <- layer_diff("SRC09", "epa_superfund_npl_nc_boundaries_access_20260831.geojson", "nc_superfund_npl_sites_access_20260831.csv", "epa_id")
+  expect_equal(d$compared, 42); expect_length(d$missing, 0); expect_length(d$extra, 0); expect_equal(d$columns, list())
+})
+test_that("Hospital standardisation matches the frozen processed table", {
+  d <- layer_diff("SRC14", "hifld_hospitals_access_20260901.geojson", "nc_hifld_hospitals_access_20260901.csv", "hospital_site_id")
+  expect_equal(d$compared, 157); expect_length(d$missing, 0); expect_length(d$extra, 0); expect_equal(d$columns, list())
+})
+test_that("Substation standardisation matches except one documented boundary record", {
+  d <- layer_diff("SRC13", "hifld_substations_oct2022_access_20260901.geojson", "nc_hifld_substations_oct2022_access_20260901.csv", "substation_site_id")
+  expect_equal(d$compared, 2774); expect_length(d$missing, 0); expect_length(d$extra, 0)
+  expect_equal(d$columns, list(county_geoids = "HIFLD_111419", census_counties = "HIFLD_111419"), info = boundary_note)
+})
+test_that("Wastewater standardisation matches except eight documented coastal records", {
+  d <- layer_diff("SRC11", "nc_deq_npdes_wastewater_access_20260831.geojson", "nc_npdes_wastewater_permits_access_20260831.csv", "wastewater_site_id")
+  expect_equal(d$compared, 2597); expect_length(d$extra, 0); expect_equal(d$columns, list())
+  expect_setequal(d$missing, paste0("NPDES_", c("NC0069426", "NC0074837", "NC0081191", "NC0085707", "NC0086681", "NC0086924", "NC0086932", "NCG600010")))
+})
+test_that("AFO original field rules reproduce the frozen table; corrected rules differ only where documented", {
+  d <- layer_diff("SRC08", "nc_deq_afo_access_20260831.csv", "nc_afo_permits_access_20260831.csv", "afo_record_id")
+  expect_equal(d$compared, 2479); expect_length(d$missing, 0); expect_length(d$extra, 0); expect_equal(d$columns, list())
+  o <- hg_hazard_layer(fx("drive", "nc_deq_afo_access_20260831.csv"), "SRC08", cty, 5070, bounds = afo_bounds)$data
+  k <- hg_hazard_layer(fx("drive", "nc_deq_afo_access_20260831.csv"), "SRC08", cty, 5070, variant = "corrected", bounds = afo_bounds)$data
+  expect_error(hg_hazard_layer(fx("drive", "nc_deq_afo_access_20260831.csv"), "SRC08", cty, 5070), "bounds must be supplied")
+  expect_true(all(is.na(o$facility_name))); expect_false(anyNA(k$facility_name))
+  assign("afo_group_change", table(original = o$animal_group, corrected = k$animal_group), envir = globalenv())
+})
+test_that("Brownfields projects dissolve to the frozen project table except one boundary record", {
+  d <- layer_diff("SRC10", "nc_deq_brownfields_boundaries_access_20260831.geojson", "nc_brownfields_projects_access_20260831.csv", "brownfield_project_id")
+  expect_equal(d$compared, 1363); expect_length(d$missing, 0); expect_length(d$extra, 0)
+  expect_equal(names(d$columns), c("county_geoids", "census_counties", "county_count"), info = boundary_note)
+  expect_length(unique(unlist(d$columns)), 1)
+})
+test_that("RMP layer standardises without reference table (none persisted)", {
+  r <- hg_hazard_layer(fx("drive", "epa_frs_rmp_access_20260914.geojson"), "SRC12", cty, 5070, target = "37119")
+  expect_equal(anyDuplicated(r$data$site_id), 0); expect_true(all(grepl("^(FRS|OID)_", r$data$site_id))); expect_gt(nrow(r$data), 0); expect_true(all(c("rmp", "tri", "frs_registry_id") %in% names(r$data)))
+})
+test_that("MRDS county assignment and resource classification reproduce the frozen NC tables", {
+  fips <- ref_tbl("nc_mrds_sites_fips.csv"); cls <- ref_tbl("nc_mrds_sites_classified.csv")
+  x <- fips[setdiff(names(fips), c("state_fips", "county_fips", "county_geoid", "census_county"))]
+  x$latitude <- as.numeric(x$latitude); x$longitude <- as.numeric(x$longitude); x$valid_coordinates <- as.logical(x$valid_coordinates)
+  y <- hg_facility_counties(x, cty, 5070, boundary_recovery = TRUE)
+  diff <- which(!mapply(identical, y$county_geoid, fips$county_geoid))
+  expect_equal(x$dep_id[diff], c("10026310", "10247973"), info = boundary_note)
+  expect_identical(y$census_county[-diff], fips$census_county[-diff]); y[diff, c("county_geoid", "census_county")] <- fips[diff, c("county_geoid", "census_county")]
+  z <- hg_mrds_classify(y)
+  expect_identical(z$dep_id, cls$dep_id)
+  for (k in c("commodity_text", "resource_category")) expect_identical(ifelse(z[[k]] == "", NA, z[[k]]), cls[[k]], label = k)
+  for (k in grep("_flag$", names(cls), value = TRUE)) expect_identical(z[[k]], as.logical(cls[[k]]), label = k)
+})
+test_that("FRS registry years use the explicit two-digit pivot and eligibility never assumes history", {
+  y <- hg_frs_year(c("05-MAR-99", "05-MAR-26", "05-MAR-27", "2004-01-02", "17-JUN-2015", "", NA))
+  expect_equal(y$registry_year, c(1999L, 2026L, 1927L, 2004L, 2015L, NA, NA))
+  expect_equal(y$registry_year_rule[1:5], c(rep("two_digit_pivot_26", 3), "four_digit", "four_digit"))
+  e <- hg_facility_eligibility(data.frame(registry_year = c(1999L, 2018L, NA)), 2017)
+  expect_equal(e$eligible, c(TRUE, FALSE, FALSE)); expect_equal(e$eligibility_reason, c("registered_by_year", "registered_after_year", "registry_year_unknown"))
+})
+test_that("FRS national file is read in chunks with identifiers preserved as text", {
+  d <- tempfile(); dir.create(d); csv <- file.path(d, "NATIONAL_SINGLE.CSV")
+  write.csv(data.frame(REGISTRY_ID = c("110000000001", "110000000002", "110000000002", "110000000003"), PRIMARY_NAME = c("A", "B", "B", "C"),
+                       STATE_CODE = c("TX", "TX", "TX", "NC"), LATITUDE83 = c("29.7", "", "30.1", "35"), LONGITUDE83 = c("-95.3", "", "-94", "-80"),
+                       CREATE_DATE = c("01-JAN-98", "2004-05-06", "2004-05-06", "01-JAN-10"), PGM_SYS_ACRNMS = c("TRIS:1, RMP:2", "TRISX:9", NA, "RMP:3")), csv, row.names = FALSE)
+  z <- file.path(d, "national_single.zip"); old <- setwd(d); utils::zip(z, "NATIONAL_SINGLE.CSV", flags = "-q"); setwd(old)
+  f <- suppressWarnings(hg_frs_inventory(z, "TX", chunk = 2))
+  expect_equal(nrow(f$data), 3); expect_equal(f$data$REGISTRY_ID[1], "110000000001")
+  expect_equal(f$qa$value[f$qa$check == "TX_duplicate_ids"], 1); expect_equal(f$data$valid_coordinates, c(TRUE, FALSE, TRUE))
+  p <- hg_program_flags(f$data); expect_equal(p$tri_program, c(TRUE, FALSE, FALSE)); expect_equal(p$rmp_program, c(TRUE, FALSE, FALSE))
+})
+test_that("Historical TRI reporters respect time when recovering identifiers and stop on malformed state rows", {
+  mk <- function(year, rows) {
+    d <- tempfile(); dir.create(d); f <- file.path(d, sprintf("US_1A_%d.txt", year))
+    writeLines(c(paste(c("1. TRIFD", "2. FACILITY STATE", "3. FRS FACILITY ID", "4. NAME"), collapse = "\t"), rows), f)
+    z <- file.path(d, sprintf("US_%d.zip", year)); old <- setwd(d); utils::zip(z, basename(f), flags = "-q"); setwd(old); z
+  }
+  r16 <- hg_tri_history_records(mk(2016, c("T1\tTX\t110000000001\ta", "T2\tTX\t\tb", "T3\tTX\t110000000003\tc", "T9\tLA\t110000000009\tz", "T8\tLA\tbad")), 2016, "TX")
+  r18 <- hg_tri_history_records(mk(2018, c("T1\tTX\t\ta", "T2\tTX\t110000000002\tb", "T3\tTX\t110000000003\tc", "T4\tTX\tNA\td")), 2018, "TX")
+  expect_equal(attr(r16, "audit")[c("source_rows", "malformed_rows", "state_rows", "state_facilities", "invalid_ids")], data.frame(source_rows = 5L, malformed_rows = 1L, state_rows = 3L, state_facilities = 2L, invalid_ids = 1L))
+  h <- hg_tri_history(rbind(r16, r18), c(2016, 2018))
+  expect_setequal(h$data$REGISTRY_ID[h$data$tri_year == 2016], c("110000000001", "110000000003"))
+  expect_setequal(h$data$REGISTRY_ID[h$data$tri_year == 2018], c("110000000001", "110000000002", "110000000003"))
+  a <- h$audit; expect_equal(a$recovered_records, c(0L, 1L)); expect_equal(a$unresolved_trifids, c(1L, 1L)); expect_equal(a$additional_facilities, c(0L, 1L))
+  expect_error(hg_tri_history_records(mk(2019, c("T1\tTX\t110000000001\ta", "T5\tTX\tbroken")), 2019, "TX"), "Malformed")
+})
+test_that("Regulatory crosswalk classifies validity and multiplicity", {
+  x <- hg_regulatory_crosswalk(data.frame(rn_num_txt = c("RN100000001", "RN100000002", "RN100000002", "RN000000000x", "RN100000001"), epa_id_num = c("TXD000000001", "TXD000000002", "TXD000000003", "TXD000000004", "TXD000000001")))
+  expect_equal(nrow(x), 4); expect_equal(x$link_type, c("one_to_one", "many", "many", "invalid"))
+})
+test_that("MRDS archive intake reconciles source-reported and spatial state membership", {
+  fips <- ref_tbl("nc_mrds_sites_fips.csv"); x <- fips[setdiff(names(fips), c("mrds_row_id", "valid_coordinates", "state_fips", "county_fips", "county_geoid", "census_county"))]
+  extra <- x[1:3, ]; extra$dep_id <- c("X1", "X2", "X3"); extra$state <- c("Virginia", "North Carolina", "NC")
+  extra$latitude <- c("37.5", "34.0", "not recorded"); extra$longitude <- c("-78.5", "-81.0", "-80")
+  d <- tempfile(); dir.create(d); write.csv(rbind(x, extra), file.path(d, "mrds.csv"), row.names = FALSE, na = "")
+  z <- file.path(d, "mrds-csv.zip"); old <- setwd(d); utils::zip(z, "mrds.csv", flags = "-q"); setwd(old)
+  m <- hg_mrds(z, cty, 5070, "37", "NC", target = "37119")
+  r <- stats::setNames(m$reconciliation$records, m$reconciliation$stage)
+  expect_equal(r[["raw_records"]], 5182); expect_equal(r[["failed_coordinate_qa"]], 1); expect_equal(r[["spatially_inside_state"]], 5178, info = boundary_note)
+  expect_equal(r[["source_state_not_spatial"]], 1 + 1); expect_equal(nrow(m$data), 5178); expect_false("X1" %in% m$data$dep_id)
+  expect_equal(r[["target_county_records"]], 91)
+})

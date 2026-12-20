@@ -1,0 +1,13 @@
+# Shared setup for the test logic files. Fixture-dependent tests skip when the private fixture root is not set.
+# Environment: HG_ROOT (this reproducible/ folder), HG_DATA (scratch data root outside the repository),
+# HG_FIXTURES (private fixture root with drive/, p3/ and tceq/ subfolders), HG_REFS (frozen regression references).
+suppressMessages(library(testthat))
+if (!nzchar(Sys.getenv("HG_ROOT"))) Sys.setenv(HG_ROOT = normalizePath(file.path(getwd(), "..", "..")))
+if (!nzchar(Sys.getenv("HG_DATA"))) Sys.setenv(HG_DATA = file.path(tempdir(), "hg_data"))
+for (f in list.files(file.path(Sys.getenv("HG_ROOT"), "R"), "^[0-9]{2}_.*\\.R$", full.names = TRUE)) source(f)
+FX <- Sys.getenv("HG_FIXTURES"); REF <- Sys.getenv("HG_REFS")
+fx <- function(...) { p <- file.path(FX, ...); testthat::skip_if_not(nzchar(FX) && file.exists(p), paste("fixture not available:", basename(p))); p }
+rf <- function(...) { p <- file.path(REF, ...); testthat::skip_if_not(nzchar(REF) && file.exists(p), paste("reference not available:", basename(p))); p }
+rd <- function(p) as.data.frame(readr::read_csv(p, col_types = readr::cols(.default = "c"), progress = FALSE))
+blocked <- function(reason) testthat::skip(paste("BLOCKED:", reason))
+invisible(hg_proj_network(FALSE))

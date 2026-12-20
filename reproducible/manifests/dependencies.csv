@@ -3,29 +3,29 @@ amadeus,GitHub NIEHS/amadeus,commit 308b153ce2a094ae6b1b5ca9b4e0e12b14dbb84d (in
 targets,CRAN,,_targets.R; runner,_targets.R;run.R,yes,required
 googledrive,CRAN,,all Drive I/O,03_acquire,yes,required; OAuth token must never be committed
 sf,CRAN,,scripts 02-41; research log,02_utils;07_environment;08_proximity;09_exposure,yes,required
-terra,CRAN,,"scripts 02,14; research log PRISM extraction",07_environment;09_exposure,yes,required
+terra,CRAN,,"scripts 02,14; research log PRISM extraction",07_environment,yes,"required; Phase 3: CDL composition, PRISM extraction, raster crop; PROJ network disabled by hg_proj_network"
 readr,CRAN,,scripts; research log,all,yes,required
 dplyr,CRAN,,research log,all,yes,required
 tidyr,CRAN,,research log,10_matching;15_validation,yes,required
 ggplot2,CRAN,,"scripts 10,13,39,42-46; research log figures",18_reporting,yes,required
 tidyselect,CRAN,,runner; research log,run.R,yes,required
 lpSolve,CRAN,,"research log cells 296,304 (integer programming rank bounds)",16_solver_verification,yes,required for independent solver benchmark
-units,CRAN,,research log cell 194,06_storms,yes,required
+units,CRAN,,research log cell 194,06_storms;08_proximity,yes,required; Phase 3: distance units
 exactextractr,CRAN,,installer only (no call found in code),07_environment,yes,candidate for CDL/raster zonal statistics
 jsonlite,CRAN,,scripts 20-36 ArcGIS readers; research log,02_utils;03_acquire,not in installer package list,required by 01-05 (core group); presence in archive unverified
 xml2,CRAN,,script 48 NRC index scrape; research log cell 74,03_acquire,not in installer package list,required by 01-05 (acquisition group); presence in archive unverified
 httr,CRAN,,research log TCEQ/ASOS requests,none in 01-05 (03_acquire uses curl),not in installer package list,missing from installer; not required by 01-05
 readxl,CRAN,,script 47-48; research log NRC workbooks,03_acquire;05_incidents,not in installer package list,missing from installer; required by 01-05 (incidents group); presence in archive unverified
-stringdist,CRAN,,research log cell 118 (registry ranking),10_matching,not in installer package list,missing from installer; checked as analysis_later group in 01_setup
+stringdist,CRAN,,research log cell 118 (registry ranking),10_matching,not in installer package list,"missing from installer; checked as analysis_later group in 01_setup; Phase 3: Jaro similarity (method jw, p = 0) for B7, B8 and registry ranking"
 stringr,CRAN,,research log cell 212,none in 01-05,not in installer package list,missing from installer; not required by 01-05 (base regex)
 igraph,CRAN,,"research log cells 204-206,294 (components)",13_certification,not in installer package list,missing from installer; checked as analysis_later group in 01_setup
-RANN,CRAN,,"research log cells 198,240,268,288 (nearest neighbour)",09_exposure;11_historical,not in installer package list,missing from installer; checked as analysis_later group in 01_setup
-geosphere,CRAN,,research log cell 186 (great-circle distance),06_storms;10_matching,not in installer package list,missing from installer; checked as analysis_later group in 01_setup
+RANN,CRAN,,"research log cells 198,240,268,288 (nearest neighbour)",09_exposure,not in installer package list,missing from installer; checked as analysis_later group in 01_setup; Phase 3: nearest best-track fix on the unit sphere for storm grids
+geosphere,CRAN,,research log cell 186 (great-circle distance),10_matching,not in installer package list,"missing from installer; checked as analysis_later group in 01_setup; Phase 3: Haversine facility-track distance in national attribution (6378137 m radius, as original)"
 gmp,CRAN,,research log cells 355-356 (exact rational arithmetic),13_certification;16_solver_verification;17_sensitivity,not in installer package list,missing from installer; checked as analysis_later group in 01_setup
-prism,CRAN,,"research log cells 250,270 (PRISM daily precipitation)",03_acquire;07_environment,not in installer package list,missing from installer; checked as analysis_later group in 01_setup
-stormwindmodel,GitHub geanders/stormwindmodel,0.1.5.9 (printed in research log cell 238); installed from default branch,"research log cells 238-248,268",09_exposure,not in installer package list,missing from installer; commit not pinned (study.yml stormwindmodel_commit null)
+prism,CRAN,,"research log cells 250,270 (PRISM daily precipitation)",07_environment,not in installer package list,missing from installer; checked as analysis_later group in 01_setup; Phase 3: PRISM daily download and archive lookup (hg_prism_files); not exercised (host not reachable)
+stormwindmodel,GitHub geanders/stormwindmodel,0.1.5.9 at commit 03e80bebdb96e9f24978e1174218c7b2688f8516,"research log cells 238-248,268",09_exposure,not in installer package list,pinned in Phase 3; resolves to default-branch head; reproduces frozen wind tables within 1e-9; checked at run time by hg_wind_model_check
 remotes,CRAN,,research log (GitHub installs),01_setup,not in installer package list,setup only
-foreign,R recommended,,research log cell 278 (DBF attributes),07_environment,base,ships with R
+foreign,R recommended,,research log cell 278 (DBF attributes),07_environment,base,ships with R; Phase 3: 2010 TIGER block DBF reads
 ranger,CRAN,,research log cell 202 (random forest),later validation phase (optional exploratory),not in installer package list,optional exploratory analysis (CAP041)
 pROC,CRAN,,research log cell 202,later validation phase (optional exploratory),not in installer package list,optional exploratory analysis (CAP041)
 PRROC,CRAN,,research log cell 202,later validation phase (optional exploratory),not in installer package list,optional exploratory analysis (CAP041)
@@ -53,3 +53,4 @@ yaml,CRAN,,config files,01_setup;02_utils,unverified,required by 01-05 (core gro
 digest,CRAN,,none (new sha256 checksums),02_utils,unverified,required by 01-05 (core group); presence in archive unverified
 curl,CRAN,,"indirect (httr, googledrive)",03_acquire,unverified,required by 01-05 (acquisition group); presence in archive unverified
 build environment,system,,"R 4.3.3, Ubuntu 24.04 noble, GDAL 3.8.4, PROJ 9.4.0, GEOS 3.12.1",phase 2 tests,unverified,R version differs from the 4.6.2 Colab target; runtime report records the mismatch
+weathermetrics,GitHub geanders/weathermetrics (CRAN 1.2.2),1.2.2 at tag commit 52643efaa2dda36632fc721815913d14e1a7c5bf,stormwindmodel dependency,09_exposure,not recorded,Phase 3: wind unit conversions inside stormwindmodel; tag matches the CRAN release

@@ -1,0 +1,147 @@
+one_fix_track <- function(times, radii = c(r34 = 100, r50 = 50, r64 = 20)) {
+  n <- length(times); q <- c("ne", "se", "sw", "nw")
+  t <- data.frame(storm_id = "AL012030", latitude = rep(25, n), longitude = rep(-80, n), wind_kt = 90, datetime_utc = as.POSIXct(times, tz = "UTC"))
+  for (k in c(34, 50, 64)) for (z in q) t[[paste0("r", k, "_", z)]] <- radii[[paste0("r", k)]]
+  t
+}
+nm_east <- function(nm) -80 + nm / 60 / cos(25 * pi / 180)
+
+test_that("corridor distance is planar distance to the track line in the configured CRS", {
+  # meridians are straight in the Albers projection, so a point on the meridian lies on the projected track line
+  tr <- data.frame(latitude = c(28, 32), longitude = c(-85, -85)); attr(tr, "line") <- sf::st_sfc(sf::st_linestring(cbind(c(-85, -85), c(28, 32))), crs = 4326)
+  p <- sf::st_sf(geometry = sf::st_sfc(sf::st_point(c(-85, 30)), sf::st_point(c(-83, 30)), crs = 4326))
+  d <- hg_track_distance(p, tr, 5070, corridor_miles = 100)
+  expect_lt(d$distance_m[1], 1); expect_equal(d$distance_miles, d$distance_m / 1609.344); expect_equal(d$within_corridor, c(TRUE, FALSE))
+})
+
+test_that("reported wind radii give known quadrants, flags, categories and exposure hours", {
+  tr <- one_fix_track(c("2030-08-01 00:00", "2030-08-01 06:00", "2030-08-01 12:00"))
+  tr[3, grep("^r[0-9]", names(tr))] <- NA
+  f <- data.frame(id = c("in64", "in34", "out", "north"), latitude = c(25, 25, 25, 25 + 30 / 60), longitude = c(nm_east(10), nm_east(80), nm_east(150), -80))
+  x <- suppressMessages(hg_radius_exposure(tr, f, "id", prefix = "s_"))
+  o <- x$observations; expect_equal(nrow(o), 12); expect_equal(o$quadrant[o$id == "in64"][1], "NE"); expect_equal(o$quadrant[o$id == "north"][1], "NE")
+  sw <- suppressMessages(hg_radius_exposure(tr[1, ], data.frame(id = c("sw", "se"), latitude = c(24.8, 24.8), longitude = c(-80.2, -79.8)), "id"))$observations
+  expect_equal(sw$quadrant, c("SW", "SE"))
+  expect_equal(o$distance_nm[o$id == "in64"][1], 10, tolerance = 0.05); expect_true(all(is.na(o$inside_34kt[o$observation_index == 3])))
+  s <- x$facilities
+  expect_equal(s$s_max_wind_category, c("hurricane_force_64kt", "tropical_storm_34kt", "outside_reported_wind_radii", "strong_tropical_storm_50kt"))
+  expect_equal(s$s_hours_34kt_est[1], 6); expect_equal(s$s_34kt_temporal_coverage_pct[1], 50)
+  expect_true(is.na(s$s_hours_34kt_est[3]) || s$s_hours_34kt_est[3] == 0)
+  allna <- tr; allna[, grep("^r[0-9]", names(allna))] <- NA
+  y <- suppressMessages(hg_radius_exposure(allna, f, "id", prefix = "s_")); expect_true(all(y$facilities$s_max_wind_category == "insufficient_34kt_radius_data"))
+  # date-truncated timing (original script 16) differs from fix timing
+  tr2 <- one_fix_track(c("2030-08-01 18:00", "2030-08-02 00:00", "2030-08-02 06:00"))
+  a <- suppressMessages(hg_radius_exposure(tr2, f[1, ], "id", prefix = "s_")); b <- suppressMessages(hg_radius_exposure(tr2, f[1, ], "id", prefix = "s_", time_basis = "date_truncated"))
+  expect_equal(a$facilities$s_hours_34kt_est, 12); expect_equal(b$facilities$s_hours_34kt_est, 24)
+})
+
+test_that("screening labels keep corridor screening separate from reported wind exposure", {
+  x <- data.frame(distance_miles = c(10, 50, 150, 60), within_corridor = c(TRUE, TRUE, FALSE, TRUE), s_inside_34kt = c(TRUE, FALSE, FALSE, NA), s_inside_50kt = c(TRUE, FALSE, FALSE, NA), s_inside_64kt = c(FALSE, FALSE, FALSE, NA))
+  y <- hg_screening_levels(x, "s_", 100)
+  expect_equal(y$s_hazard_level[1:3], c("50kt_strong_tropical_storm", "100mi_screening_only", "outside_100mi_screening")); expect_true(is.na(y$s_hazard_level[4]))
+  expect_equal(y$s_screening_only[1:3], c(FALSE, TRUE, FALSE)); expect_equal(y$s_distance_decay_100mi, c(0.9, 0.5, 0, 0.4))
+})
+
+test_that("TRI release mass is converted to pounds and unknown units are counted, not converted", {
+  ch <- data.frame(tri_facility_id = c("A", "A", "A", "B"), tri_chem_id = c("c1", "c2", "c2", "c9"), unit_of_measure = c("Pounds", "Grams", "Pounds", "Furlongs"),
+                   carcinogen = c("YES", "NO", "NO", "YES"), pbt = "NO", pfas = c("NO", "NO", "YES", "NO"), total_air = c(10, 1000, 5, 1), water = 0, land = NA, underground = 0,
+                   onsite_release = c(10, 1000, 5, 1), offsite_release = 0, transfer_total = 0, recycling_transfer = 0, treatment_transfer = 0, recovery_transfer = 0, production_waste = 0)
+  r <- hg_tri_release(ch, c("A", "B", "C"))
+  expect_equal(r$total_air_release_lb[1], 10 + 1000 * 0.00220462262185 + 5); expect_equal(r$unique_chemicals, c(2L, 1L, 0L)); expect_equal(r$carcinogen_chemicals[1], 1L)
+  expect_true(is.na(r$total_land_release_lb[1])); expect_true(is.na(r$total_air_release_lb[2])); expect_equal(r$chemical_records[3], 0L); expect_equal(attr(r, "unknown_unit_records"), 1)
+})
+
+test_that("nearest-fix distances on the unit sphere agree with great-circle distances", {
+  set.seed(1); lat <- runif(50, 25, 35); lon <- runif(50, -98, -88); tl <- seq(25, 32, 0.5); tn <- seq(-95, -90, length.out = length(tl))
+  d <- hg_track_min_km(tl, tn, lat, lon); g <- vapply(seq_along(lat), function(i) min(hg_gc_km(lat[i], lon[i], tl, tn)), numeric(1))
+  expect_lt(max(abs(d - g)), 1e-6)
+})
+
+test_that("the environment table and QC keep incomplete or anachronistic records out of scoring", {
+  w <- data.frame(gridid = c("a", "b", "c"), glat = 29, glon = -95, min_km = c(10, 50, 199), vmax_sust = c(30, 20, 70), vmax_gust = 1, glandsea = c(TRUE, TRUE, FALSE))
+  rain <- data.frame(id = c("c", "a", "b"), total_rain_mm = c(100, 50, NA), max_daily_rain_mm = c(40, 20, NA), complete = c(TRUE, TRUE, FALSE)); pop <- data.frame(id = c("a", "b", "c"), population_1km = c(5, 0, 10))
+  e <- hg_environment("AL012030", w, rain, pop, tri_ids = "c", tri_year = 2029, census_year = 2020)
+  q <- suppressMessages(hg_environment_qc(e, 60, "2030-08-01", 200))
+  expect_equal(q$data$score_ready, c(TRUE, FALSE, TRUE)); expect_equal(q$data$not_ready_reason[2], "rainfall_incomplete"); expect_equal(q$summary$above_track_water, 1L); expect_equal(q$summary$tri_matched, 1L)
+  e$tri_year <- 2030; expect_false(any(suppressMessages(hg_environment_qc(e, 60, "2030-08-01", 200))$data$score_ready))
+  expect_error(hg_environment("x", w, rain[1:2, ], pop, "c", 2029, 2020), "different facilities")
+})
+
+test_that("the wind model is the pinned version and reconstructs a known storm", {
+  skip_if_not_installed("stormwindmodel")
+  cfg <- hg_config("tx_harvey_2017"); expect_equal(suppressWarnings(hg_wind_model_check(cfg))$version, cfg$universal$runtime$wind_model$version)
+  tr <- data.frame(date = paste0("2017082", 5:6, "0000"), latitude = c(27, 28), longitude = c(-96.5, -97), wind = c(110, 90))
+  g <- data.frame(gridid = c("p", "q"), glat = c(27.5, 29.5), glon = c(-97, -95))
+  w <- suppressMessages(hg_wind_field(tr, g, cfg$universal$runtime$wind_model$settings, land_sea = "all_land"))
+  expect_equal(w$gridid, c("p", "q")); expect_true(all(w$glandsea)); expect_gt(w$vmax_sust[1], w$vmax_sust[2]); expect_equal(w$vmax_gust, w$vmax_sust * 1.49)
+  expect_true(all(w$wind_basis == "modelled retrospective reconstruction"))
+  expect_error(hg_model_track(data.frame(date = "2017-08-25", time = "0000", latitude = NA, longitude = -97, wind_kt = 90)), "missing")
+})
+
+test_that("Ian corridor, wind-radius exposure, hazard levels and release features reproduce the frozen NC tables", {
+  h <- suppressMessages(hg_hurdat2(fx("drive", "hurdat2_atlantic.txt"))); ian <- hg_storm_track(h, "AL092022"); cfg <- hg_config("nc_ian_2022")$profile$exposure
+  tri <- rd(fx("drive", "nc_tri_facility_fips_2022.csv")); tri$latitude <- as.numeric(tri$latitude); tri$longitude <- as.numeric(tri$longitude)
+  d <- hg_track_distance(hg_points(tri), ian, cfg$corridor_crs, 100); ex <- rd(rf("processed__hurricanes__ian_exposed_tri_facilities_2022.csv"))
+  expect_equal(sum(d$within_corridor), 602); expect_true(setequal(tri$tri_facility_id[d$within_corridor], ex$tri_facility_id))
+  w <- suppressMessages(hg_radius_exposure(ian, tri, "tri_facility_id", prefix = "ian_", time_basis = cfg$radius_time_basis)); ref <- rd(rf("processed__exposure_features__nc_tri_ian_wind_exposure_2022.csv"))
+  x <- merge(w$facilities, ref, by = "tri_facility_id", suffixes = c("", ".ref")); expect_equal(nrow(x), 776)
+  for (k in grep("^ian_", names(w$facilities), value = TRUE)) { a <- x[[k]]; b <- x[[paste0(k, ".ref")]]
+    ok <- if (is.numeric(a)) (is.na(a) & is.na(b)) | abs(a - as.numeric(b)) <= 1e-9 * pmax(1, abs(a)) else (is.na(a) & is.na(b)) | toupper(a) == toupper(b); expect_true(all(ok %in% TRUE), label = k) }
+  o <- rd(fx("p3", "nc_tri_ian_wind_observations.csv")); expect_equal(nrow(w$observations), 31040)
+  mm <- match(paste(o$tri_facility_id, o$observation_index), paste(w$observations$tri_facility_id, w$observations$observation_index))
+  expect_lt(max(abs(w$observations$distance_nm[mm] - as.numeric(o$distance_nm))), 1e-9); expect_equal(w$observations$quadrant[mm], o$quadrant)
+  f <- suppressMessages(hg_radius_exposure(ian, tri, "tri_facility_id", prefix = "ian_")); expect_equal(sum(abs(f$facilities$ian_hours_34kt_est - w$facilities$ian_hours_34kt_est) > 1e-9, na.rm = TRUE), 277)
+  m <- tri[tri$county_geoid == "37119", ]; dm <- hg_track_distance(hg_points(m), ian, cfg$corridor_crs, 100)
+  y <- merge(cbind(m["tri_facility_id"], dm), w$facilities, by = "tri_facility_id"); y <- hg_screening_levels(y, "ian_", 100)
+  cr <- rd(rf("processed__exposure_features__mecklenburg_hazardgraph_consolidated_features_2022.csv")); z <- merge(y, cr, by = "tri_facility_id", suffixes = c("", ".ref"))
+  expect_equal(z$ian_hazard_level, z$ian_hazard_level.ref); expect_lt(max(abs(z$ian_distance_decay_100mi - as.numeric(z$ian_distance_decay_100mi.ref))), 1e-9)
+  rel <- hg_tri_release(rd(fx("drive", "nc_tri_chemicals_fips_2022.csv")), m$tri_facility_id); fe <- rd(fx("p3", "meck_facility_exposure.csv")); q <- merge(rel, fe, by = "tri_facility_id", suffixes = c("", ".ref"))
+  expect_equal(nrow(q), 64); for (k in setdiff(names(rel), "tri_facility_id")) expect_true(all(((is.na(q[[k]]) & is.na(as.numeric(q[[paste0(k, ".ref")]]))) | abs(q[[k]] - as.numeric(q[[paste0(k, ".ref")]])) <= 1e-9 * pmax(1, abs(q[[k]]))) %in% TRUE), label = k)
+})
+
+test_that("Harvey validation, land-water sensitivity and the Gustav reconstruction reproduce the frozen wind tables", {
+  skip_if_not_installed("stormwindmodel")
+  cfg <- hg_config("tx_harvey_2017"); st <- cfg$universal$runtime$wind_model$settings; h <- suppressMessages(hg_hurdat2(fx("drive", "hurdat2_atlantic.txt")))
+  hv <- hg_model_track(hg_storm_track(h, "AL092017")); obs <- suppressMessages(hg_wind_obs(fx("p3", "harvey_obs.csv"))); ref <- rd(fx("p3", "harvey_station_validation.csv"))
+  w <- suppressMessages(hg_wind_field(hv, data.frame(gridid = obs$station, glat = obs$glat, glon = obs$glon), st, land_sea = cfg$profile$wind$validation_land_sea))
+  v <- hg_wind_validation(w, obs[c("station", "obs_sust", "obs_gust")])$data; v <- v[match(ref$gridid, v$gridid), ]
+  expect_lt(max(abs(v$vmax_sust - as.numeric(ref$vmax_sust))), 1e-9); expect_equal(v$sust_dur, as.numeric(ref$sust_dur)); expect_lt(max(abs(v$obs_sust - as.numeric(ref$obs_sust))), 1e-9)
+  sk <- hg_field_peaks(file.path(Sys.getenv("HG_ROOT"), "config", "sticknet_harvey.csv")); nb <- sk[sk$record_set == "research_log_cell_248", ]; sr <- rd(fx("p3", "harvey_sticknet_validation.csv"))
+  ws <- suppressMessages(hg_wind_field(hv, data.frame(gridid = nb$station, glat = nb$lat, glon = nb$lon), st, land_sea = cfg$profile$wind$validation_land_sea)); ws <- ws[match(sr$gridid, ws$gridid), ]
+  expect_lt(max(abs(ws$vmax_sust - as.numeric(sr$vmax_sust))), 1e-9)
+  ss <- rd(fx("p3", "wind_surface_sensitivity.csv")); g <- data.frame(gridid = ss$gridid, glat = as.numeric(ss$glat), glon = as.numeric(ss$glon))
+  a <- suppressMessages(hg_wind_field(hv, g, st)); b <- suppressMessages(hg_wind_field(hv, g, st, land_sea = "all_land"))
+  expect_lt(max(abs(a$vmax_sust - as.numeric(ss$vmax_sust))), 1e-9); expect_lt(max(abs(b$vmax_sust - as.numeric(ss$land_sust))), 1e-9)
+  gu <- rd(fx("p3", "wind_AL072008.csv")); tr <- hg_storm_track(h, "AL072008")
+  wg <- suppressMessages(hg_wind_field(hg_model_track(tr), data.frame(gridid = gu$gridid, glat = as.numeric(gu$glat), glon = as.numeric(gu$glon), glandsea = as.logical(gu$glandsea)), st))
+  expect_equal(nrow(wg), 11646); expect_lt(max(abs(wg$vmax_sust - as.numeric(gu$vmax_sust))), 1e-9); expect_equal(wg$gust_dur, as.numeric(gu$gust_dur))
+  km <- hg_track_min_km(tr$latitude, tr$longitude, wg$glat, wg$glon); expect_lt(max(abs(km - as.numeric(gu$min_km))), 1e-9); wg$min_km <- km
+  r <- rd(fx("p3", "rain_AL072008.csv")); p <- rd(fx("p3", "population_AL072008.csv")); t <- rd(fx("p3", "tri_tx_2007_v2.csv"))
+  start <- min(as.Date(tr$date)); e <- hg_environment("AL072008", wg, data.frame(id = r$REGISTRY_ID, total_rain_mm = as.numeric(r$total_rain_mm), max_daily_rain_mm = as.numeric(r$max_daily_rain_mm), complete = as.logical(r$complete)),
+    data.frame(id = p$REGISTRY_ID, population_1km = as.numeric(p$population_1km)), t$REGISTRY_ID, hg_vintage(start, rule = "report_year_lag"), hg_vintage(start, c(2000, 2010, 2020)))
+  q <- suppressMessages(hg_environment_qc(e, max(tr$wind_kt) * 0.514444, start, 200))$summary
+  fq <- rd(rf("processed__environment__environment_final_qc.csv")); fq <- fq[fq$storm_id == "AL072008", ]
+  for (k in setdiff(names(fq), "storm_id")) expect_equal(as.numeric(q[[k]]), as.numeric(fq[[k]]), label = k)
+})
+
+test_that("wind reconstruction, integration and QC reproduce four more Texas storms from their frozen grids", {
+  skip_if_not_installed("stormwindmodel")
+  cfg <- hg_config("tx_harvey_2017"); st <- cfg$universal$runtime$wind_model$settings; h <- suppressMessages(hg_hurdat2(fx("drive", "hurdat2_atlantic.txt")))
+  fq <- rd(rf("processed__environment__environment_final_qc.csv"))
+  for (s in c("AL092007", "AL092023", "AL132020", "AL262020")) {
+    tr <- hg_storm_track(h, s); start <- min(as.Date(tr$date)); ty <- hg_vintage(start, rule = "report_year_lag"); cy <- hg_vintage(start, c(2000, 2010, 2020))
+    w <- rd(fx("p3", paste0("wind_", s, ".csv")))
+    wg <- suppressMessages(hg_wind_field(hg_model_track(tr), data.frame(gridid = w$gridid, glat = as.numeric(w$glat), glon = as.numeric(w$glon), glandsea = as.logical(w$glandsea)), st))
+    expect_lt(max(abs(wg$vmax_sust - as.numeric(w$vmax_sust))), 1e-9, label = paste(s, "vmax")); expect_equal(wg$sust_dur, as.numeric(w$sust_dur), label = paste(s, "duration"))
+    wg$min_km <- hg_track_min_km(tr$latitude, tr$longitude, wg$glat, wg$glon); expect_lt(max(abs(wg$min_km - as.numeric(w$min_km))), 1e-9)
+    r <- rd(fx("p3", paste0("rain_", s, ".csv"))); p <- rd(fx("p3", paste0("population_", s, ".csv"))); t <- rd(fx("p3", sprintf("tri_tx_%d_v2.csv", ty)))
+    e <- hg_environment(s, wg, data.frame(id = r$REGISTRY_ID, total_rain_mm = as.numeric(r$total_rain_mm), max_daily_rain_mm = as.numeric(r$max_daily_rain_mm), complete = as.logical(r$complete)),
+                        data.frame(id = p$REGISTRY_ID, population_1km = as.numeric(p$population_1km)), t$REGISTRY_ID, ty, cy)
+    q <- suppressMessages(hg_environment_qc(e, max(tr$wind_kt) * 0.514444, start, 200))$summary; f <- fq[fq$storm_id == s, ]
+    for (k in setdiff(names(f), "storm_id")) expect_equal(as.numeric(q[[k]]), as.numeric(f[[k]]), label = paste(s, k))
+  }
+})
+
+test_that("full-grid and source-dependent exposure regressions are unresolved", {
+  blocked("seven of twelve Texas storms (AL022024, AL092004, AL092008, AL092017, AL112019, AL142021, AL182005) not regressed: component files over the transfer limit or not fetched; grids need the FRS TX snapshot; PRISM, Census and FEMA hosts not reachable")
+})

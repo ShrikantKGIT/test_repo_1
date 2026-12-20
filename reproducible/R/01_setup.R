@@ -126,12 +126,21 @@ hg_seed <- function(cfg, stream = "default") {
   invisible(cfg$universal$random_seed + offset)
 }
 
+# PROJ grid downloads change coordinate transformations; the network state is fixed explicitly for sf and terra
+hg_proj_network <- function(enable = FALSE) {
+  sf::sf_proj_network(enable)
+  f <- if (requireNamespace("terra", quietly = TRUE)) get0("_terra_PROJ_network", envir = asNamespace("terra")) else NULL
+  if (!is.null(f)) .Call(f, enable, "")
+  invisible(c(sf = sf::sf_proj_network(), terra_set = !is.null(f)))
+}
+
 # Initialise a run context; scientific functions receive this context and never install software
 hg_init <- function(profile, root = hg_root(), auth = FALSE, groups = c("core", "spatial")) {
   cfg <- hg_config(profile, root)
   ctx <- list(cfg = cfg, paths = hg_paths(cfg), runtime = hg_runtime_report(cfg),
               packages = hg_check_packages(cfg, groups, required = groups), started_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
   if (auth) ctx$drive_user <- hg_drive_auth(cfg)
+  ctx$proj_network <- hg_proj_network(isTRUE(cfg$universal$runtime$proj_network))
   hg_seed(cfg)
   message("Initialised profile ", profile, " (", sum(ctx$runtime$status != "PASS"), " runtime mismatches)")
   ctx

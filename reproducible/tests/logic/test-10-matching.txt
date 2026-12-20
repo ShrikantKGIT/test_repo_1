@@ -1,0 +1,185 @@
+rules <- hg_config("nrc_national_2004_2025")$profile$matching
+reg <- data.frame(REGISTRY_ID = sprintf("R%d", 1:9), PRIMARY_NAME = c("ACME CHEMICAL INC", "ACME CHEMICAL", "OTHER WORKS", "BAYOU REFINING CO", "DELTA TERMINALS LLC", "DELTA TERMINALS", "GULF PIPE", NA, "ACME CHEMICAL PLANT"),
+  LOCATION_ADDRESS = c("100 MAIN STREET", "100 MAIN ST", "100 MAIN ST", "2500 RIVER ROAD", "77 DOCK AVE", "9 PORT RD", "500 HWY 87", "12 ELM ST", "100 MAIN ST"),
+  CITY_NAME = c("PORT A", "PORT A", "PORT A", "PORT B", "PORT C", "PORT C", "PORT D", "PORT D", "PORT A"),
+  POSTAL_CODE = "", LATITUDE83 = "29", LONGITUDE83 = "-95", CREATE_DATE = c("01-JAN-99", "01-JAN-99", "01-JAN-99", "01-JAN-05", "01-JAN-99", "01-JAN-99", "01-JAN-99", "01-JAN-99", "15-MAR-21"),
+  NAICS_CODES = "", PGM_SYS_ACRNMS = "", stringsAsFactors = FALSE)
+inc <- data.frame(incident_id = c("i1", "i2", "i3", "i4", "i5", "i6"), workbook_year = 2020,
+  LOCATION_NEAREST_CITY = c("PORT A", "PORT A", "PORT B", "PORT C", "PORT D", NA),
+  LOCATION_ADDRESS = c("100 MAIN STREET", "100 MAIN STREET", "2500 RIVR ROAD", "1 UNKNOWN WAY", "999 NOWHERE", "100 MAIN ST"),
+  RESPONSIBLE_COMPANY = c("ACME CHEMICAL", NA, "BAYOU", "DELTA TERMINALS", "GULF", "ACME"), incident_date = as.Date(c("2020-09-01", "2020-09-01", "2004-09-01", "2020-09-01", "2020-09-01", "2020-09-01")), stringsAsFactors = FALSE)
+
+test_that("rules B1-B6 give known candidate sets and keep every admissible candidate", {
+  r <- suppressMessages(hg_match_registry(inc, reg, rules)); d <- r$incidents; e <- r$evidence
+  expect_equal(d$matches1[1], 1L); expect_equal(d$matches2[1], 4L)                       # B1 exact text, B2 after abbreviation
+  expect_equal(d$company_matches[1], 2L); expect_true(is.na(d$company_matches[2]))         # B3 needs a company
+  expect_equal(d$historical_matches[1], 3L)                                                 # B4 excludes the record created after the incident
+  expect_equal(d$fuzzy_matches[3], 1L); expect_equal(d$matches2[3], 0L)                     # B5 address similarity within city and number
+  expect_equal(d$name_matches[4], 2L)                                                       # B6 company substring within city
+  expect_equal(d$n_candidates, c(4L, 4L, 1L, 2L, 0L, 0L)); expect_equal(d$status, c("Ambiguous", "Ambiguous", "Unique", "Ambiguous", "Unmatched", "Unmatched"))
+  expect_equal(sort(e$REGISTRY_ID[e$incident_id == "i1"]), c("R1", "R2", "R3", "R9")); expect_true(all(e$B2[e$incident_id == "i1"]))
+  expect_equal(e$B1[e$incident_id == "i1" & e$REGISTRY_ID == "R1"], TRUE); expect_false(e$B4[e$incident_id == "i1" & e$REGISTRY_ID == "R9"])
+  expect_equal(e$address_similarity[e$incident_id == "i3"], 1 - 1 / 13, tolerance = 1e-12)
+  expect_error(hg_match_registry(rbind(inc, inc[1, ]), reg, rules), "unique")
+  s <- hg_match_summary(d); expect_equal(s$recovered[s$method == "B2"], 2); expect_equal(s$unique[s$method == "B3"], 0)
+})
+
+test_that("Jaro rules, threshold experiments and final counts", {
+  expect_equal(hg_jaro("MARTHA", "MARHTA"), 1 - (1 - 0.9444444444444445), tolerance = 1e-12)
+  b8 <- suppressMessages(hg_match_b8(data.frame(incident_id = c("u1", "u2", "u3"), LOCATION_ADDRESS = c("100 MAIN STRET", "12 ELM STREET", "NO NUMBER RD")), reg))
+  expect_true(all(b8$similarity >= 0.85)); expect_false("u3" %in% b8$incident_id); expect_true(all(substr(reg$LOCATION_ADDRESS[match(b8$REGISTRY_ID, reg$REGISTRY_ID)], 1, 3) %in% c("100", "12 ")))
+  c8 <- data.frame(incident_id = c("a", "a", "b", "c"), REGISTRY_ID = c("1", "2", "3", "4"), similarity = c(0.99, 0.86, 0.91, 0.88))
+  sw <- hg_threshold_sweep(c8, c(0.85, 0.90, 0.95), base_recovered = 10, total = 100)
+  expect_equal(sw$recovered, c(3L, 2L, 1L)); expect_equal(sw$ambiguous, c(1L, 0L, 0L)); expect_equal(sw$coverage_pct, c(13, 12, 11))
+  m <- data.frame(incident_id = c("a", "b", "z"), n_candidates = c(0L, 1L, 0L)); f <- hg_match_final(m, c8, 0.90)
+  expect_equal(f$final_n, c(1L, 2L, 0L)); expect_equal(f$final_status, c("Unique", "Ambiguous", "Unmatched")); expect_true(all(grepl("provisional", f$b8_threshold_status)))
+  b7 <- hg_match_b7(data.frame(review_id = "HGX", LOCATION_NEAREST_CITY = "PORT C", RESPONSIBLE_COMPANY = "DELTA TERMINAL"), reg)
+  expect_equal(sort(b7$REGISTRY_ID), c("R5", "R6"))
+})
+
+test_that("provisional review labels never become confirmed matches", {
+  m <- data.frame(incident_id = c("a", "b", "c", "d"), final_n = c(1L, 2L, 0L, 1L))
+  rv <- data.frame(review_id = c("HG1", "HG2", "HG3"), incident_id = c("a", "b", "d"), review_status = c("Verified", "Nonindustrial", "Verified"), human_review = c("Pending", "Pending", "Complete"),
+                   verified_registry_id = c("", "", "110X"), evidence_url = c("http://x", "", "http://y"))
+  s <- hg_match_evidence_state(m, rv, rules$evidence_states)
+  expect_equal(s$match_state, c("algorithmic_candidate", "ambiguous", "unresolved", "algorithmic_candidate"))
+  expect_equal(s$review_state, c("provisional_llm_review", "provisional_llm_review", NA, "source_verified")); expect_equal(s$review_outcome[2], "rejected")
+  expect_equal(hg_match_confirmed(s), c(FALSE, FALSE, FALSE, TRUE))
+  rv$human_review[3] <- "Pending"; expect_false(any(hg_match_confirmed(hg_match_evidence_state(m, rv, rules$evidence_states))))
+  expect_error(hg_match_evidence_state(m, rv, setdiff(rules$evidence_states, "ambiguous")), "vocabulary")
+  ev <- data.frame(incident_id = c("a", "a", "b", "b"), REGISTRY_ID = c("1", "2", "3", "4"), CITY_NAME = "X", LOCATION_ADDRESS = c("1 MAIN ST", "1 MAIN STREET", "1 MAIN ST", "9 ELM ST"))
+  expect_equal(hg_identity_groups(ev)$identity, c("one_site_multiple_registry_ids", "conflicting_sites"))
+})
+
+test_that("benchmark sampling is reproducible, stratified and restores the random state", {
+  m <- data.frame(incident_id = sprintf("i%03d", 1:120), LOCATION_STATE = rep(c("AA", "BB"), each = 60), status = rep(rep(c("Unique", "Ambiguous", "Unmatched"), each = 20), 2))
+  al <- list(AA = list(Unique = 2, Ambiguous = 3, Unmatched = 1), BB = list(Unique = 1, Ambiguous = 1, Unmatched = 4))
+  set.seed(5); before <- runif(1); set.seed(5)
+  a <- hg_benchmark_sample(m, al, 2027); after <- runif(1); b <- hg_benchmark_sample(m, al, 2027)
+  expect_equal(before, after); expect_identical(a$benchmark$incident_id, b$benchmark$incident_id); expect_equal(nrow(a$benchmark), 12)
+  expect_equal(as.vector(table(a$benchmark$LOCATION_STATE, a$benchmark$status)["AA", c("Unique", "Ambiguous", "Unmatched")]), c(2, 3, 1))
+  expect_equal(a$design$inclusion_probability[1], 2 / 20); expect_equal(a$benchmark$review_id[12], "HG012")
+  expect_error(hg_benchmark_sample(m, list(AA = list(Unique = 30, Ambiguous = 0, Unmatched = 0)), 1), "has 20")
+})
+
+test_that("storm-name matching uses whole words after a storm term", {
+  expect_equal(hg_storm_named(c("DAMAGE FROM HURRICANE IAN", "HURRICANE IANTHE", "IAN CAUSED", "tropical storm ian", NA), c("IAN", "IAN", "IAN", "IAN", "IAN")), c(TRUE, FALSE, FALSE, TRUE, FALSE))
+  air <- data.frame(incident_id = c("1", "2", "3", "3"), rn = c(" rn1 ", "RN2", "RN3", "RN3"), event_start = c("08/26/2017 10:00 AM", "10/30/2017 1:00 PM", "08/27/2017 9:00 AM", "08/27/2017 9:00 AM"),
+                    cause = c("Hurricane Harvey flooding", "HURRICANE HARVEY", "storm", "Hurricane Harvey"), report_type = c("FINAL", "FINAL", "INITIAL", "FINAL"))
+  st <- data.frame(storm_id = "AL092017", name = "HARVEY", start_date = "2017-08-17", end_date = "2017-09-02")
+  c1 <- hg_tceq_storm_candidates(air, st, 45); expect_equal(c1$incident_id, c("1", "3")); expect_equal(c1$rn[1], "RN1"); expect_true(all(c1$evidence_status == "programmatic_candidate"))
+})
+
+test_that("national attribution separates explicit names, facility distance and state proximity, and keeps ambiguity", {
+  nat <- data.frame(incident_id = c("n1", "n2", "n3", "n4"), incident_date = c("2030-08-03", "2030-08-04", "2030-08-05", "2030-12-01"), LOCATION_STATE = c("TX", "TX", "LA", "TX"),
+                    DESCRIPTION_OF_INCIDENT = c("HURRICANE ALPHA DAMAGE", "TANK LEAK", "FLOODING", "HURRICANE ALPHA"))
+  study <- data.frame(storm_id = c("AL012030", "AL022030"), name = c("ALPHA", "BETA"), start_date = c("2030-08-01", "2030-08-02"), end_date = c("2030-08-02", "2030-08-03"))
+  tracks <- data.frame(storm_id = c("AL012030", "AL022030"), date = c("2030-08-01", "2030-08-02"), latitude = c(29, 35), longitude = c(-95, -80))
+  se <- data.frame(storm_id = c("AL012030", "AL022030"), track_date = c("2030-08-01", "2030-08-02"), LOCATION_STATE = c("LA", "LA"))
+  coords <- data.frame(incident_id = "n2", lat = 29.5, lon = -95)
+  r <- hg_config("nrc_national_2004_2025")$profile$attribution
+  a <- suppressMessages(hg_storm_attribution(nat, study, tracks, se, coords, r, period = c("2030-01-01", "2030-12-31")))$attribution
+  expect_error(hg_storm_attribution(nat, study, tracks, se, coords, r), "No incidents")
+  expect_equal(a$method[a$incident_id == "n1"], "ExplicitName"); expect_equal(a$method[a$incident_id == "n2"], "Spatial200")
+  expect_equal(sort(a$storm_id[a$incident_id == "n3"]), c("AL012030", "AL022030")); expect_true(all(a$attribution_status[a$incident_id == "n3"] == "ambiguous")); expect_false("n4" %in% a$incident_id)
+})
+
+test_that("crosswalks record cardinality and external positives need FINAL reported mass for exposed pairs", {
+  cw <- hg_crosswalk(data.frame(rn = c("RN1", "RN1", "RN2", "RN3", "RN4"), rid = c("A", "B", "C", "D", "D")), "rn", "rid")
+  expect_equal(cw$link_type, c("one_to_many", "one_to_many", "one_to_one", "many_to_one", "many_to_one"))
+  ls <- hg_link_status(c("RN1", "RN2", "RN3", "RN9"), cw, "rn", "rid", universe = c("A", "B", "D")); expect_equal(ls$status, c("Ambiguous", "Outside snapshot", "Unique", "Unmatched"))
+  ex <- hg_pair_exposure(data.frame(REGISTRY_ID = c("A", "B"), storm_id = "S", lat = c(29, 40), lon = c(-95, -95)), data.frame(storm_id = "S", latitude = 29.5, longitude = -95), 200)
+  expect_equal(ex$exposed, c(TRUE, FALSE)); expect_equal(ex$min_km[1], hg_gc_km(29, -95, 29.5, -95, 6371), tolerance = 1e-9)
+  rv <- data.frame(incident_id = c("1", "2", "3", "4"), event_start = "x", report_type = c("FINAL", "FINAL", "INITIAL", "FINAL"), REGISTRY_ID = c("A", "A", "A", "B"), storm_id = "S")
+  chem <- data.frame(incident_id = c("1", "2", "3", "4"), event_start = "x", report_type = c("FINAL", "FINAL", "INITIAL", "FINAL"), contaminant = c("Opacity", "Benzene", "Benzene", "Benzene"), est_quantity = c("5", "0", "1,200", "3"), units = "POUNDS")
+  p <- hg_tceq_positive(rv, ex, chem, c("POUNDS", "LBS"), "OPACITY"); expect_equal(nrow(p$positive), 0)
+  chem$est_quantity[2] <- "2"; p <- hg_tceq_positive(rv, ex, chem, c("POUNDS", "LBS"), "OPACITY"); expect_equal(p$positive$REGISTRY_ID, "A"); expect_equal(p$positive$release_verification, "not_independently_verified")
+})
+
+test_that("matching, benchmark and attribution reproduce the frozen national outputs where inputs are available", {
+  cfg <- hg_config("nrc_national_2004_2025"); fields <- c("REGISTRY_ID", "PRIMARY_NAME", "LOCATION_ADDRESS", "CITY_NAME", "POSTAL_CODE", "LATITUDE83", "LONGITUDE83", "CREATE_DATE", "NAICS_CODES", "PGM_SYS_ACRNMS")
+  lg <- function(v) toupper(v) %in% c("TRUE", "1"); evs <- list()
+  for (st in c("FL", "LA", "NC", "NJ", "TX")) {
+    ev <- rd(fx("p3", paste0("candidate_evidence_", st, ".csv"))); im <- rd(fx("p3", paste0("incident_matches_", st, ".csv"))); evs[[st]] <- ev
+    i <- im[c("incident_id", "workbook_year", "LOCATION_NEAREST_CITY", "LOCATION_ADDRESS", "RESPONSIBLE_COMPANY")]; i$incident_date <- as.Date(im$incident_date)
+    r <- suppressMessages(hg_match_registry(i, unique(ev[fields]), rules))
+    for (k in c("matches1", "matches2", "fuzzy_matches", "name_matches", "company_matches", "historical_matches")) expect_identical(r$incidents[[k]], as.integer(im[[k]]), label = paste(st, k))
+    mm <- match(paste(ev$incident_id, ev$REGISTRY_ID), paste(r$evidence$incident_id, r$evidence$REGISTRY_ID)); expect_false(anyNA(mm)); expect_equal(nrow(r$evidence), nrow(ev))
+    for (b in paste0("B", 1:6)) expect_identical(r$evidence[[b]][mm], lg(ev[[b]]), label = paste(st, b))
+  }
+  p <- rd(fx("p3", "all_pilot_matches.csv")); for (k in c("matches1", "matches2", "fuzzy_matches", "name_matches", "company_matches", "historical_matches")) p[[k]] <- as.integer(p[[k]])
+  bs <- rd(rf("validation__historical_incidents__national_matching_v5__baseline_summary.csv")); s <- hg_match_summary(p); expect_equal(s$recovered, as.numeric(bs$recovered))
+  p$n_candidates <- p$matches2 + p$fuzzy_matches + p$name_matches; p$status <- hg_match_status(p$n_candidates); expect_equal(sum(p$n_candidates > 0), 993)
+  b8 <- rd(fx("p3", "b8_all.csv")); b8$similarity <- as.numeric(b8$similarity); sr <- rd(fx("p3", "b8_sensitivity.csv"))
+  sw <- hg_threshold_sweep(b8, seq(rules$threshold_grid[1], rules$threshold_grid[2], rules$threshold_grid[3]), 993, nrow(p)); expect_equal(sw$recovered, as.integer(sr$recovered)); expect_equal(sw$coverage_pct, as.numeric(sr$coverage_pct))
+  fin <- hg_match_final(p, b8, rules$address_similarity_threshold); fr <- rd(rf("processed__frs__benchmark__facility_matching_final.csv"))
+  expect_equal(fin$final_status[match(fr$incident_id, fin$incident_id)], fr$final_status); expect_equal(sum(fin$b8_n > 0), 133)
+  bm <- hg_benchmark_sample(p, cfg$profile$benchmark$allocation, cfg$profile$benchmark$seed, kind = unlist(cfg$universal$rng_kind)); br <- rd(rf("processed__frs__benchmark__benchmark_150.csv"))
+  expect_identical(bm$benchmark$incident_id, br$incident_id); expect_identical(bm$benchmark$review_id, br$review_id)
+  rv <- hg_benchmark_reference(rf("processed__frs__benchmark__benchmark_verification_cumulative_v7.csv"), rules$reference_exclusions)
+  expect_equal(sum(rv$reference_member), 32); expect_true("HG138" %in% rv$review_id); expect_match(rv$exclusion_reason[rv$review_id == "HG138"], "development case"); expect_true(all(rv$evidence_status == "provisional_llm_review"))
+  es <- hg_match_evidence_state(fin, rv, rules$evidence_states); expect_equal(sum(hg_match_confirmed(es)), 0)
+  # national attribution: explicit names exact; distance-based methods limited by blocked coordinates (NY evidence, B8 registry coordinates)
+  nat <- rd(rf("validation__historical_incidents__national_matching_v5__national_incidents.csv"))
+  at <- suppressMessages(hg_storm_attribution(nat, rd(fx("p3", "storm_study.csv")), rd(fx("p3", "recent_tracks.csv")), rd(fx("p3", "state_exposure.csv")), hg_attribution_coords(do.call(rbind, evs), fin), cfg$profile$attribution))
+  ref <- rd(fx("p3", "attribution_final.csv")); f <- at$attribution; kr <- paste(ref$incident_id, ref$storm_id, ref$method); kf <- paste(f$incident_id, f$storm_id, f$method)
+  expect_true(setequal(kr[ref$method == "ExplicitName"], kf[f$method == "ExplicitName"]))
+  limited <- c(nat$incident_id[nat$LOCATION_STATE == "NY"], fin$incident_id[fin$b8_n == 1])
+  expect_true(all(ref$incident_id[!kr %in% kf] %in% limited)); expect_true(all(f$incident_id[!kf %in% kr] %in% limited))
+})
+
+test_that("pilot storm association and TCEQ outcome derivation reproduce the frozen outputs", {
+  ar <- hg_config("nrc_national_2004_2025")$profile$attribution; tq <- hg_config("nrc_national_2004_2025")$profile$tceq
+  h <- suppressMessages(hg_hurdat2(fx("drive", "hurdat2_atlantic.txt"))); cat <- rd(fx("p3", "storm_catalog.csv"))
+  cat$start_date <- as.Date(cat$start_date); cat$end_date <- as.Date(cat$end_date); cat$min_distance_km <- as.numeric(cat$min_distance_km); cat$year <- as.integer(cat$year)
+  a <- hg_storm_association(rd(fx("drive", "nrc2022_incident_review.csv")), cat, h$audit$name, 2022, ar$pilot_lag_days, pattern = ar$name_pattern, date_formats = ar$pilot_date_formats)
+  ac <- rd(fx("p3", "association_candidates.csv")); x <- a$association_candidates; mm <- match(paste(ac$incident_id, ac$storm_id), paste(x$incident_id, x$storm_id))
+  expect_equal(nrow(x), 378); expect_false(anyNA(mm)); for (k in c("explicit_name", "temporal_45", "pre_storm", "within_300km")) expect_identical(x[[k]][mm], as.logical(ac[[k]]), label = k)
+  expect_equal(a$focus_named_coverage$matched, as.integer(rd(fx("p3", "ian_named_coverage.csv"))$matched)); expect_equal(a$temporal_sensitivity$count, as.integer(rd(fx("p3", "temporal_sensitivity.csv"))$count))
+  air <- as.data.frame(readr::read_csv(fx("tceq", "incidents.csv.zip"), col_types = readr::cols(.default = "c"), progress = FALSE))
+  ss <- rd(fx("p3", "storm_study.csv")); se <- rd(fx("p3", "state_exposure.csv")); c1 <- hg_tceq_storm_candidates(air, ss[ss$storm_id %in% se$storm_id[se$LOCATION_STATE == "TX"], ], tq$air_candidate_lag_days, ar$name_pattern)
+  ref <- rd(fx("drive", "tceq_air_candidates.csv")); expect_true(setequal(paste(c1$incident_id, c1$rn, c1$storm_id, c1$report_type), paste(ref$incident_id, ref$rn, ref$storm_id, ref$report_type)))
+  qc <- rd(fx("p3", "tceq_external_qc.csv")); ex <- hg_pair_exposure(data.frame(REGISTRY_ID = qc$REGISTRY_ID, storm_id = qc$storm_id, lat = as.numeric(qc$LATITUDE83), lon = as.numeric(qc$LONGITUDE83)), rd(fx("p3", "recent_tracks.csv")), 200)
+  expect_equal(ex$exposed[match(paste(qc$REGISTRY_ID, qc$storm_id), paste(ex$REGISTRY_ID, ex$storm_id))], as.logical(qc$exposed))
+  ch <- as.data.frame(readr::read_csv(fx("tceq", "incident_contaminants.csv.zip"), col_types = readr::cols(.default = "c"), progress = FALSE))
+  ps <- hg_tceq_positive(rd(fx("p3", "tceq_air_review.csv")), ex, ch, tq$positive_mass_units, tq$positive_exclude_contaminant, tq$positive_report_type); pr <- rd(rf("processed__tceq__tceq_air_positive.csv"))
+  expect_equal(nrow(ps$positive), 132); expect_true(setequal(paste(ps$positive$REGISTRY_ID, ps$positive$storm_id), paste(pr$REGISTRY_ID, pr$storm_id))); expect_true(all(ps$positive$evidence_status == "programmatic_candidate"))
+})
+
+test_that("geographic candidates keep the nearest facilities within the radius and never verify them", {
+  fac <- data.frame(tri_facility_id = c("A", "B", "C", "D", "E"), latitude = 35, longitude = -80 + c(0.001, 0.002, 0.003, 0.004, 0.05))
+  inc <- data.frame(incident_id = c("1", "2", "3"), latitude = c(35, 35, 0), longitude = c(-80, -79.5, -80))
+  x <- hg_match_spatial(inc, fac)
+  expect_equal(x$tri_facility_id, c("A", "B", "C")); expect_true(all(diff(x$distance_m) > 0)); expect_true(all(x$match_status == "UNVERIFIED_CANDIDATE"))
+  expect_equal(attr(x, "invalid_coordinates"), 1); expect_equal(nrow(hg_match_spatial(inc, fac, radius_m = 50)), 0)
+  expect_error(hg_match_spatial(inc, rbind(fac, fac[1, ])), "unique")
+})
+
+test_that("pilot candidate search and registry reconciliation give known answers", {
+  reg2 <- data.frame(REGISTRY_ID = c("A", "B", "C"), PRIMARY_NAME = c("KINDER MORGAN TERMINALS", "OTHER CO", "SMITH OIL"), LOCATION_ADDRESS = c("1710 WOODBINE ST", "1710 WOODBINE STREET", "5 ELM ST"),
+                     CITY_NAME = "WILMINGTON", STATE_CODE = "NC", CREATE_DATE = c("01-JAN-99", "01-JAN-99", "01-JAN-23"))
+  inc2 <- data.frame(incident_id = "1", SEQNOS = "1", LOCATION_ADDRESS = "1710 WOODBIAN ST", LOCATION_STREET1 = NA, LOCATION_NEAREST_CITY = "Wilmington", LOCATION_STATE = "NC", validation_year = 2022)
+  m <- hg_match_pilot(inc2, data.frame(SEQNOS = "1", RESPONSIBLE_COMPANY = "Kinder Morgan Inc"), reg2)
+  expect_equal(m$REGISTRY_ID, c("A", "B")); expect_equal(m$candidate_status, c("STRONG_CANDIDATE", "REVIEW")); expect_equal(m$address_edit_distance, c(2, 2))
+  tk <- hg_registry_tokens(data.frame(review_id = "HGX", verified_facility_name = "Kinder Morgan Wilmington Terminals"), reg2)
+  expect_equal(tk$REGISTRY_ID, "A"); expect_equal(tk$token_score, 3L)
+  rk <- hg_registry_rank(tk, data.frame(review_id = "HGX", verified_facility_name = "Kinder Morgan Terminals", LOCATION_NEAREST_CITY = "WILMINGTON", LOCATION_ADDRESS = "1710 WOODBINE ST"))
+  expect_equal(rk$score, 1); rc <- hg_registry_reconcile(rk); expect_equal(rc$status, "Strong candidate"); expect_equal(rc$evidence_status, "programmatic_candidate")
+})
+
+test_that("pilot candidates and registry reconciliation reproduce the frozen audit tables", {
+  inc <- rd(fx("p3", "pilot_nc_incident_review.csv")); nat <- rd(rf("validation__historical_incidents__national_matching_v5__national_incidents.csv")); fc <- rd(fx("p3", "pilot_frs_candidates.csv"))
+  reg <- unique(fc[setdiff(names(fc), c("incident_id", "company_agreement", "address_edit_distance", "registry_predates_year", "candidate_status", "same_address_group"))])
+  m <- hg_match_pilot(inc, data.frame(SEQNOS = nat$SEQNOS, RESPONSIBLE_COMPANY = nat$RESPONSIBLE_COMPANY), reg); mm <- match(paste(fc$incident_id, fc$REGISTRY_ID), paste(m$incident_id, m$REGISTRY_ID))
+  expect_equal(nrow(m), 6); expect_false(anyNA(mm)); expect_equal(m$candidate_status[mm], fc$candidate_status); expect_equal(as.character(m$address_edit_distance[mm]), fc$address_edit_distance)
+  fr <- rd(fx("p3", "pilot_facility_regression.csv")); expect_true(all(paste(fr$incident_id, fr$REGISTRY_ID) %in% paste(m$incident_id, m$REGISTRY_ID)[m$candidate_status == "STRONG_CANDIDATE"]))
+  sl <- rd(fx("p3", "registry_shortlist_96.csv")); rv <- rd(rf("processed__frs__benchmark__benchmark_verification_cumulative_v7.csv")); ref <- rv[rv$review_status == "Verified" & rv$review_id != "HG138", ]
+  cand <- data.frame(REGISTRY_ID = sl$REGISTRY_ID, PRIMARY_NAME = sl$PRIMARY_NAME, LOCATION_ADDRESS = sl$LOCATION_ADDRESS_frs, CITY_NAME = sl$CITY_NAME, CREATE_DATE = sl$CREATE_DATE, review_id = sl$review_id, token_score = as.integer(sl$token_score))
+  rk <- hg_registry_rank(cand, ref); expect_identical(paste(rk$review_id, rk$REGISTRY_ID), paste(sl$review_id, sl$REGISTRY_ID)); expect_lt(max(abs(rk$score - as.numeric(sl$score))), 1e-12)
+  rc <- hg_registry_reconcile(rk); rr <- rd(rf("processed__frs__benchmark__registry_reconciliation_scripted.csv")); m2 <- match(paste(rr$review_id, rr$REGISTRY_ID), paste(rc$review_id, rc$REGISTRY_ID))
+  expect_equal(rc$status[m2], rr$status); expect_equal(sum(rc$status == "Strong candidate"), 5)
+})
+
+test_that("NY candidate evidence regression is unresolved", { blocked("candidate_evidence_NY.csv (11.6 MB) exceeds the Drive transfer limit of the build environment") })
+test_that("B7 and B8 similarity recomputation is unresolved", { blocked("FRS state snapshots frs_*_20261104.csv are not available; B8 thresholds are verified from the stored candidate table only") })
+test_that("TCEQ registry links from FRS program records are unresolved", { blocked("FRS program-link table (PGM_SYS_ACRNM TX-TCEQ ACR) not available; external_pool and air_review are taken as stored") })
