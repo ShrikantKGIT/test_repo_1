@@ -1,6 +1,6 @@
 # HazardGraph reproducible pipeline: build specification
 
-Status: **Phase 1 complete (specification and inventory only).** No R module, `_targets.R`, `run.R`, test script or notebook has been implemented. Nothing in this repository has been executed, and no scientific result has been reproduced yet.
+Status: **Phase 2 implemented; verification partial.** Modules 01-05 exist and were tested outside the Colab runtime (R 4.3.3) against controlled fixtures and frozen references (section 13). They have not yet run in the Colab R 4.6.2 runtime, so Phase 2 does not meet the completion rule in section 12. Modules 06-18, `_targets.R`, `run.R`, the test script and the notebook are not implemented. No scientific result beyond the intake and inventory tables listed in section 13 has been reproduced.
 
 ## 1. Research baseline
 
@@ -38,6 +38,7 @@ Additional build rules for this repository:
 - All scripts run in the Google Colab R runtime restored from `Colab_R_libraries/colab_r_libraries.zip`, built by `AMADEUS_INSTALLER_for_R_runtime.ipynb` (cells 2-5).
 - Code, comments and documentation in this repository carry no tool or generator attribution.
 - 21 R scripts in total (18 modules, `_targets.R`, `run.R`, `tests/test_pipeline.R`). Any additional R script needs a documented technical or scientific reason in this file.
+- Reproducing a calculation and establishing its scientific validity are reported separately. A regression match shows that the new code reproduces the saved output; it does not show that the output is scientifically correct.
 
 ## 3. Destination structure
 
@@ -73,11 +74,11 @@ All functions take explicit arguments (a profile list from `config/study.yml` an
 
 | Module | Responsibility | Core interfaces (contract) | Inputs → outputs (schemas) |
 | --- | --- | --- | --- |
-| 01_setup | Runtime verification, package and system dependency checks, configuration loading | `hg_config(path, profile)`; `hg_runtime_check(manifest_rds)`; `hg_paths(profile)` | study.yml, runtime manifest → validated profile list, runtime report |
+| 01_setup | Runtime verification, package and system dependency checks, configuration loading | `hg_config(profile)`; `hg_runtime_report(cfg)`; `hg_check_packages(cfg, groups)`; `hg_archive_check(cfg, zip)`; `hg_restore_archive(cfg, zip)`; `hg_drive_auth(cfg)`; `hg_init(profile)` | study.yml, runtime manifest → validated profile list, runtime report |
 | 02_utils | File I/O with schema validation, checksums, manifests, QA tables, normalisation, ranking, geodesy | `hg_read(path, schema)`; `hg_write(x, path, schema, inputs)`; `hg_sha256(path)`; `hg_qa(stage, checks)`; `hg_norm_name()`, `hg_norm_address()`, `hg_norm_company()`; `hg_rank(score, id)`; `hg_gc_km(lat1, lon1, lat2, lon2)` | any → manifest_entry, qa_check |
-| 03_acquire | Generic acquisition with paging, retries, caching, integrity checks and Drive synchronisation | `hg_acquire(source_id, params, cache)`; `hg_arcgis(url, where, out_sr)`; `hg_socrata(dataset, query)`; `hg_index_links(url, pattern)`; `hg_drive_get(path, dest)`; `hg_drive_put(path, folder)` | sources.csv → acquisition_record + raw files |
-| 04_facilities | Facility and hazard inventories, historical TRI, chemical flags, regulatory identifiers | `hg_tri_facilities(raw, profile)`; `hg_frs_inventory(raw, states)`; `hg_program_links(frs, programs)`; `hg_tri_history(raw, years)`; `hg_hazard_layer(source_id, raw, region)` | raw → facility, hazard_feature_source |
-| 05_incidents | NRC and TCEQ intake, update-chain reconciliation, materials and screening | `hg_nrc_load(workbook)`; `hg_nrc_reconcile(x)`; `hg_nrc_materials(x)`; `hg_nrc_screen(x, rules)`; `hg_tceq_spills(raw)`; `hg_tceq_air(raw)` | raw → incident, incident_material |
+| 03_acquire | Generic acquisition with paging, retries, caching, integrity checks and Drive synchronisation | `hg_acquire(ctx, source_id, mode = frozen/refresh)`; `hg_fetch_http`; `hg_fetch_arcgis`; `hg_fetch_socrata`; `hg_fetch_git`; `hg_resolve_links`; `hg_drive_restore`; `hg_drive_publish`; `hg_source_status(ctx)` | sources.csv, source_snapshots.csv → acquisition_record + raw files |
+| 04_facilities | Facility and hazard inventories, historical TRI, chemical flags, regulatory identifiers | `hg_tri_tables(file, year, state)`; `hg_facility_counties`; `hg_hazard_layer(file, source_id, counties, crs, variant)`; `hg_mrds`; `hg_frs_inventory(path, states)`; `hg_program_flags`; `hg_facility_eligibility(fac, year)`; `hg_tri_history_records`; `hg_tri_history(records, years)`; `hg_regulatory_crosswalk` | raw → facility, hazard_feature_source |
+| 05_incidents | NRC and TCEQ intake, update-chain reconciliation, materials and screening | `hg_nrc_year(workbook, year, rules)`; `hg_nrc_load`; `hg_nrc_links`; `hg_nrc_screen`; `hg_nrc_materials`; `hg_nrc_national(years)`; `hg_tceq_spills`; `hg_tceq_air`; `hg_review_records(path, kind)` | raw → incident, incident_material |
 | 06_storms | HURDAT2 parsing, catalogs, windows, wind radii, observations, storm eligibility | `hg_hurdat2(file)`; `hg_storm_catalog(tracks, years)`; `hg_storm_windows(tracks)`; `hg_state_exposure(tracks, states)`; `hg_radii_exposure(track, points)`; `hg_wind_obs(source, stations, window)` | raw → storm_track, storm_catalog |
 | 07_environment | Census geography and population blocks, rainfall rasters, flood zones, land cover | `hg_counties(year, states)`; `hg_blocks(vintage, state)`; `hg_prism(dates)`; `hg_nfhl(counties)`; `hg_cdl(year, region, margin_m)` | raw → spatial layers with provenance |
 | 08_proximity | One generic buffer and proximity engine for all hazard and infrastructure sources | `hg_proximity(points, layer, buffers_m, crs, summarize = list())` | facility, hazard_feature_source → facility_buffer_features |
@@ -131,14 +132,14 @@ These values describe the saved artifacts. They become reproduction targets in l
 ## 8. Reproducibility gaps (to resolve in later phases)
 
 1. **Unpinned code sources.** The AMADEUS installer resolves `main` (observed commit 308b153). stormwindmodel is installed from the GitHub default branch (0.1.5.9). Pin both commits and generate `renv.lock` from the verified runtime manifest (`hazardgraph_manifest.rds` inside the runtime archive).
-2. **Runtime package gaps.** httr, readxl, stringdist, stringr, igraph, RANN, geosphere, gmp, prism and stormwindmodel are used by the research but absent from the installer package list. Their presence in the 178-package archive must be confirmed.
-3. **Outcome data from an unofficial mirror.** The TCEQ air emission events come from `greg-randall/tceq-air-quality-events` (`main`, unpinned, no checksum). Pin a commit, record checksums and reconcile with official TCEQ records.
-4. **FRS national single file.** It was uploaded manually with no origin URL, release date or checksum. Derived files carry suffix 20261104. Registry year is parsed from a two-digit CREATE_DATE year.
-5. **Snapshot sources.** ArcGIS and Socrata sources are named by access date (`Sys.Date()`). Later snapshots differ in content, for example Brownfields and NPDES. The statewide build uses `access_20260914`. The new pipeline pins snapshot files by checksum and treats refreshes as new versions.
-6. **Missing checksums.** TIGER/cartographic counties, MRDS, CDL, PRISM, NFHL, Census blocks, FRS state file, TCEQ Socrata extracts and ASOS responses were stored without checksums.
+2. **Runtime package gaps.** httr, readxl, stringdist, stringr, igraph, RANN, geosphere, gmp, prism and stormwindmodel are used by the research but absent from the installer package list. Modules 01-05 no longer need httr or stringr; readxl is required, and the others are checked as the `analysis_later` group. Their presence in the 178-package archive is still unconfirmed.
+3. **Outcome data from an unofficial mirror.** The TCEQ air emission events come from `greg-randall/tceq-air-quality-events`. Phase 2 recovered the version: the Drive copies match the blobs at commit `73e4e534` byte for byte in size, and both files are now pinned with sha256. Reconciliation with official TCEQ records remains open.
+4. **FRS national single file.** It was uploaded manually with no origin URL, release date or checksum. Phase 2 found no download code or URL anywhere in the original work; its origin stays undocumented. Registry year is parsed from a two-digit CREATE_DATE year with pivot 26 (research log) or R `%y` (script 48); 04_facilities exposes the pivot and records the rule per record.
+5. **Snapshot sources.** ArcGIS and Socrata sources are named by access date (`Sys.Date()`). Later snapshots differ in content, for example Brownfields and NPDES. The statewide build uses `access_20260914`. Every raw ArcGIS snapshot on Drive now has a sha256 in `manifests/source_snapshots.csv`; refreshes register new candidate snapshots.
+6. **Missing checksums.** MRDS, PRISM, NFHL, Census blocks, FRS state file, TCEQ Socrata extracts and ASOS responses still lack checksums; files over 10 MB need hashing in Colab. The historical TRI archive md5 values were recovered from `tri_history_audit.csv`. The county file registered as TIGER/Line has the cartographic-boundary schema (EV10).
 7. **Unsourced or manual data.** The Harvey StickNet values are typed into the notebook (EV03), and there are hand-picked IDs and keyword searches (EV04, EV05).
 8. **Unconfirmed labels.** The 150-case benchmark labels are LLM-assisted preliminary reviews with human review pending (EV01), and the TCEQ review queue is entirely Pending (EV02). Matching metrics and the provisional B8 threshold (0.90) rest on EV01.
-9. **Outcome-dependent storm selection.** The 12-storm cohort consists of storms with at least one TCEQ air positive. Document this as a design choice or replace it with an exposure-based rule.
+9. **Outcome-dependent storm selection.** The 12-storm cohort consists of storms with at least one TCEQ air positive, so outcome availability influenced selection (EV11). The cohort is kept for regression reproduction only.
 10. **Lost intermediates.** Harvey DP stage files (`harvey_dp_*`) and the outputs of Drive scripts 43-47 were written only to the Colab session and are not on Drive.
 11. **Hard-coded state.** Research log cells use Drive file IDs, objects left from earlier cells (`if (!exists(...))`) and hard-coded expected counts. The new modules take these values from configuration and regression references.
 12. **Temporal mismatch.** FEMA NFHL zones are current effective maps rather than storm-year maps, and flood exposure is not part of the 12-storm score E.
@@ -150,8 +151,9 @@ These values describe the saved artifacts. They become reproduction targets in l
 
 ## 9. LLM-dependent and undocumented research activities
 
-`manifests/evidence_register.csv` lists eight items (EV01-EV08) with acceptance criteria. Migration rules:
+`manifests/evidence_register.csv` lists thirteen items (EV01-EV13) with acceptance criteria and an `evidence_status`. EV09-EV13 record undocumented research decisions found in Phase 2, each with the original decision, its evidence status and the proposed correction. Migration rules:
 
+- Evidence statuses are `source_record`, `programmatic_candidate`, `provisional_llm_review`, `pending_human_review` and `human_verified`. Every incident and review record carries `confirmed_release = FALSE` until independent evidence is documented.
 - LLM-assisted labels and notes are never used as ground truth. They may be kept as historical context in private storage, but metrics are computed only from human-confirmed reviews that follow the `benchmark_review` schema.
 - Evidence files that contain incident narratives, review notes or third-party pages stay in private Drive storage. `evidence/` in this public repository holds only checksums, decision records and acceptance criteria.
 - Analyses requested by external reviews (EV07, EV08) are reproduced programmatically, and their hypotheses and metrics are fixed in `study.yml` before rerunning.
@@ -168,17 +170,46 @@ These values describe the saved artifacts. They become reproduction targets in l
 | Capability | Decision | Reason |
 | --- | --- | --- |
 | CAP002 old installer | not migrated | incompatible with the current Colab runtime |
-| CAP041 predictive models (random forest, ROC/PR) | not migrated, pending confirmation | the project scope moved from prediction to certified priorities (2026-12-13/14); results remain listed on Drive |
+| CAP041 predictive models (random forest, ROC/PR) | deferred: optional reproducible exploratory analysis in a later validation phase | excluded from the primary methodology (Phase 2 decision 1) |
 | CAP080 archived setup/test scripts | not migrated | smoke tests only |
 | Per-source Mecklenburg scripts (CAP016, CAP017) | folded into generic functions | region becomes a parameter |
 | Superseded research-log methods | not run by default | kept reachable through configuration only where a regression comparison needs them |
 
 ## 12. Phase plan
 
-- **Phase 2:** environment verification and `renv.lock`; checksums for files over 10 MB; 01_setup, 02_utils and 03_acquire; acquisition manifests for all sources.
-- **Phase 3:** 04-09 (inventories, incidents, storms, environment, proximity, exposure), with regression against the NC and Harvey references.
+- **Phase 2 (current):** 01_setup, 02_utils, 03_acquire, 04_facilities and 05_incidents; acquisition manifests for all sources. Open items: run the module tests in Colab, verify the runtime archive manifest, generate `renv.lock` from it, and hash the files over 10 MB.
+- **Phase 3:** 06-09 (storms, environment, proximity, exposure), with regression against the NC and Harvey references.
 - **Phase 4:** 10-12 (matching, historical, scoring), regression against the NRC, association and historical scoring references, and human review procedures for EV01 and EV02.
 - **Phase 5:** 13-17 (certification, turnover, validation, verification, sensitivity), with exact regression against the 2026-12-19 results.
 - **Phase 6:** 18 reporting, `_targets.R`, `run.R`, the notebook, the full test suite and an end-to-end run report.
 
 A phase is complete only when its tests run in the Colab runtime and the run log and manifests are committed.
+
+## 13. Phase 2 implementation record
+
+Decisions adopted for this phase:
+
+1. Random-forest and preliminary predictive-model experiments (CAP041) become optional reproducible exploratory analyses for a later validation phase, outside the primary methodology.
+2. The 150-case benchmark labels are provisional LLM-assisted reviews (EV01) and are carried as `provisional_llm_review`.
+3. The TCEQ review queue and its 132 positive facility-storm pairs are programmatic candidates (EV02), not confirmed releases.
+4. The 12-storm study is preserved for regression reproduction; outcome availability influenced its storm selection (EV11).
+5. Reproducing a calculation and establishing its scientific validity are reported separately (section 2).
+6. Undocumented research decisions are reproduced by default and recorded with a proposed correction (EV09-EV13); corrections are opt-in parameters.
+
+Verification categories used in `manifests/coverage.csv`: `runtime_verified` (executed and compared with fixtures or frozen references), `statically_checked` (parsed and lint-checked only), `blocked_unavailable_inputs` and `pending_scientific_verification`. Tests ran in R 4.3.3 on Ubuntu 24.04 with GDAL 3.8.4, PROJ 9.4.0 and GEOS 3.12.1, not in the Colab runtime. The temporary test harness is not part of the repository; `manifests/phase2_verification.csv` lists each test and its result.
+
+Regression results against frozen references (stable identifiers, all shared columns):
+
+| Reference | Result |
+| --- | --- |
+| NC TRI 2022 facilities and chemicals | identical (776 facilities, 2,213 chemical records) |
+| Superfund, hospitals, AFO | identical (42, 157, 2,479 records; AFO with original field rules) |
+| Substations, Brownfields | identical except county membership of one boundary record each |
+| Wastewater permits | 2,597 of 2,605 identical; 8 coastal permits fall outside the persisted county file |
+| MRDS county assignment and classification | 5,177 of 5,179 county assignments and all classifications identical |
+| NRC 2022 screening, links, incidents, materials | identical on the linked-report subset rebuilt from frozen outputs; all 9 screening metrics reproduced |
+| TCEQ air scrape at commit 73e4e534 | 103,391 reports, 103,388 incidents, 574,250 contaminant rows, no orphan contaminants |
+
+The 12 county-boundary differences are consistent with the original outputs having used full TIGER/Line counties while Drive holds a cartographic-boundary file (EV10). They are reported, not corrected.
+
+Blocked by unavailable inputs (files over the 10 MB transfer limit or not persisted): NRC annual workbooks, MRDS archive, FRS national file, historical TRI archives, full TCEQ spills extract, TIGER/Line county snapshot and the Colab runtime archive. The corresponding frozen references are registered for later comparison.

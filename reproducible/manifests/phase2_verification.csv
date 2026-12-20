@@ -1,0 +1,51 @@
+test_id,module,test,inputs,expectations,result,category
+P2T01,01-setup,all four profiles load and validate,config/study.yml,6,pass,runtime_verified
+P2T02,01-setup,paths are created outside the repository,controlled,2,pass,runtime_verified
+P2T03,01-setup,runtime report states expectations and observed values,build environment,2,pass,runtime_verified
+P2T04,01-setup,package checks report and fail without installing,build environment,2,pass,runtime_verified
+P2T05,01-setup,seeds are reproducible per stream,config/study.yml,2,pass,runtime_verified
+P2T06,01-setup,runtime archive is restored only when runtime and package manifest verify,synthetic runtime archive,8,pass,runtime_verified
+P2T07,02-utils,"dates parse from text, ISO and Excel serials with recorded method",controlled,2,pass,runtime_verified
+P2T08,02-utils,unknown values stay missing instead of becoming zero,controlled,3,pass,runtime_verified
+P2T09,02-utils,DMS conversion and coordinate corrections are explicit,controlled,6,pass,runtime_verified
+P2T10,02-utils,schema contracts enforce keys and nullability,config/schemas.yml,3,pass,runtime_verified
+P2T11,02-utils,atomic writing records sha256 provenance and round-trips,controlled,4,pass,runtime_verified
+P2T12,02-utils,"ranking, distance and normalisation reproduce original helpers",original script 48 helpers,6,pass,runtime_verified
+P2T13,03-acquire,registry covers all 32 sources and reports availability,config/sources.csv; manifests/source_snapshots.csv,3,pass,runtime_verified
+P2T14,03-acquire,frozen reproduction verifies every checksummed local snapshot,"Drive raw snapshots (SRC01,03-05,07-14,20)",22,pass,runtime_verified
+P2T15,03-acquire,tampered snapshots fail and missing snapshots never fall back to live data,"Drive raw snapshot, altered copy",3,pass,runtime_verified
+P2T16,03-acquire,git sources must be pinned to a full commit,controlled,1,pass,runtime_verified
+P2T17,03-acquire,publication refuses the original research folders,controlled,1,pass,runtime_verified
+P2T18,03-acquire,ArcGIS adapter pages object IDs and rebuilds the layer (local mock service),hospitals 0914 snapshot served by a local mock ArcGIS service,2,pass,runtime_verified
+P2T19,03-acquire,Socrata adapter verifies row counts across pages (local mock service),spill sample served by a local mock SODA service,1,pass,runtime_verified
+P2T20,03-acquire,"Source refresh registers new candidate snapshots with retrieval date, query, schema and checksum","live GitHub raw host, pinned commit 73e4e534",9,pass,runtime_verified
+P2T21,03-acquire,Frozen reproduction restores an immutable registered upstream file and verifies its checksum (local mock service),local mock file host,3,pass,runtime_verified
+P2T22,04-facilities,TRI 2022 NC facilities and FIPS match the frozen statewide table,tri_raw_2022_NC.csv; nc_counties_fips.gpkg vs nc_tri_facility_fips_2022.csv,15,pass,runtime_verified
+P2T23,04-facilities,TRI 2022 chemical quantities match the frozen chemical table,tri_raw_2022_NC.csv vs nc_tri_chemicals_fips_2022.csv,17,pass,runtime_verified
+P2T24,04-facilities,Superfund NPL standardisation matches the frozen processed table,raw 0831 snapshot vs processed table,4,pass,runtime_verified
+P2T25,04-facilities,Hospital standardisation matches the frozen processed table,raw 0901 snapshot vs processed table,4,pass,runtime_verified
+P2T26,04-facilities,Substation standardisation matches except one documented boundary record,raw 0901 snapshot vs processed table,4,pass,runtime_verified
+P2T27,04-facilities,Wastewater standardisation matches except eight documented coastal records,raw 0831 snapshot vs processed table,4,pass,runtime_verified
+P2T28,04-facilities,AFO original field rules reproduce the frozen table; corrected rules differ only where documented,raw 0831 snapshot vs processed table,7,pass,runtime_verified
+P2T29,04-facilities,Brownfields projects dissolve to the frozen project table except one boundary record,raw 0831 snapshot vs processed table,5,pass,runtime_verified
+P2T30,04-facilities,RMP layer standardises without reference table (none persisted),raw 0914 snapshot; no processed reference,4,pass,runtime_verified
+P2T31,04-facilities,MRDS county assignment and resource classification reproduce the frozen NC tables,nc_mrds_sites_fips.csv vs nc_mrds_sites_classified.csv,10,pass,runtime_verified
+P2T32,04-facilities,FRS registry years use the explicit two-digit pivot and eligibility never assumes history,controlled,4,pass,runtime_verified
+P2T33,04-facilities,FRS national file is read in chunks with identifiers preserved as text,controlled NATIONAL_SINGLE.CSV,6,pass,runtime_verified
+P2T34,04-facilities,Historical TRI reporters respect time when recovering identifiers and stop on malformed state rows,controlled US_1A archives,7,pass,runtime_verified
+P2T35,04-facilities,Regulatory crosswalk classifies validity and multiplicity,controlled,2,pass,runtime_verified
+P2T36,04-facilities,MRDS archive intake reconciles source-reported and spatial state membership,archive built from frozen NC MRDS table plus 3 controlled rows,7,pass,runtime_verified
+P2T37,05-incidents,"NRC 2022 screening, linkage and materials reproduce the frozen 2022 outputs on the linked-report subset","workbook rebuilt from frozen 2022 linked reports, details and materials; CALLS synthetic",26,pass,runtime_verified
+P2T38,05-incidents,"Controlled workbook matches the original screening, linkage, quarantine and material audit",controlled workbook; original script 48 functions,14,pass,runtime_verified
+P2T39,05-incidents,"Cyclic update links, duplicate reports and orphan materials stop processing",controlled workbooks,6,pass,runtime_verified
+P2T40,05-incidents,National consolidation links updates across workbooks only through explicit report references,controlled workbooks,2,pass,runtime_verified
+P2T41,05-incidents,"TCEQ air events from the pinned scrape keep local times, scrape geocodes and source-record status",scrape files at commit 73e4e534; tceq_air_candidates.csv,11,pass,runtime_verified
+P2T42,05-incidents,TCEQ spill records keep incident-material rows and regulated-entity validity,persisted spill sample,3,pass,runtime_verified
+P2T43,05-incidents,Provisional review labels are never upgraded to verified observations,benchmark v7; TCEQ queue; TCEQ positives,9,pass,runtime_verified
+P2S01,all,parse and source all five scripts in a clean session; codetools::checkUsage,R/01_setup.R to R/05_incidents.R,100 functions,pass,statically_checked
+P2S02,01-setup,Drive OAuth authentication,none (interactive OAuth unavailable),0,not_run,statically_checked
+P2S03,01-setup,restore of the real Colab runtime archive,colab_r_libraries.zip (249 MB),0,not_run,blocked_unavailable_inputs
+P2S04,05-incidents,"full NRC workbook regressions (2022 totals, 2017 quarantine, national 2004-2025)",CY04-CY25.xlsx,0,not_run,blocked_unavailable_inputs
+P2S05,04-facilities,historical TRI regression against tri_history_audit and tri_recovery_audit,US_YYYY.zip archives,0,not_run,blocked_unavailable_inputs
+P2S06,04-facilities,FRS national inventory regression,national_single.zip (357 MB),0,not_run,blocked_unavailable_inputs
+P2S07,04-facilities,MRDS raw archive reconciliation against mrds_record_reconciliation.csv,mrds-csv.zip (25.8 MB),0,not_run,blocked_unavailable_inputs

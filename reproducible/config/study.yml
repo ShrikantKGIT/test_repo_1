@@ -48,6 +48,35 @@ universal:
     mrds_records: mineral deposit records, not active mines
     screening_scores: priority screening indices, not risk estimates
   random_seed: 2027
+  rng_kind: [Mersenne-Twister, Inversion, Rejection]
+  runtime:
+    r_version: 4.6.2
+    os_codename: noble
+    gdal_version: 3.8.4
+    amadeus_repository: https://github.com/NIEHS/amadeus.git
+    amadeus_commit: 308b153ce2a094ae6b1b5ca9b4e0e12b14dbb84d
+    stormwindmodel_repository: https://github.com/geanders/stormwindmodel
+    stormwindmodel_commit: null           # unresolved; version 0.1.5.9 observed
+    archive_drive_path: Science_Fair/ScienceFairProject2027/HazardGraph/Colab_R_libraries/colab_r_libraries.zip
+    archive_manifest_member: root/R/local-library/hazardgraph_manifest.rds
+    archive_library: ~/R/local-library
+    system_commands: [gdal-config, zip, unzip, git]
+    packages:
+      core: [yaml, readr, digest, jsonlite]
+      spatial: [sf]
+      acquisition: [curl, googledrive, xml2]
+      incidents: [readxl]
+      pipeline: [targets, dplyr, tidyr, ggplot2, terra]
+      analysis_later: [gmp, igraph, lpSolve, RANN, geosphere, stringdist, prism, stormwindmodel, amadeus]
+      exploratory: [ranger, pROC, PRROC]
+  storage:
+    data_root_colab: /content/hazardgraph_repro
+    data_root_local: ~/hazardgraph_repro
+    publish_drive_root: null              # separate destination; never the original research folders
+    protected_drive_prefixes:
+      - Science_Fair/ScienceFairProject2027/HazardGraph/Amadeus_Cloud_Downloads
+      - Science_Fair/ScienceFairProject2027/HazardGraph/scripts
+      - Science_Fair/ScienceFairProject2027/HazardGraph/Colab_R_libraries
   regression_tolerance:
     counts: 0
     scores: 0                     # integer-exact outputs must match exactly
@@ -75,6 +104,13 @@ profiles:
     source_snapshots:
       access_date: "20260914"                     # snapshot used by the statewide build
       sources: [SRC08, SRC09, SRC10, SRC11, SRC12, SRC13, SRC14, SRC06]
+    tri:
+      coordinate_bounds: {lat: [24, 50], lon: [-125, -66]}
+      positive_longitude_rule: negate_and_flag    # original 01_tri.R negated silently; now recorded per record
+    inventory_layers:
+      county_boundaries: SRC04                      # frozen hazard-layer outputs match full TIGER/Line, not the Drive cartographic file
+      afo_coordinate_bounds: {lat: [30, 40], lon: [-90, -70]}   # script 20 plausibility box for the NC DEQ AFO export
+      field_rules: original                         # 'corrected' maps AFO FACILITY and DESC_ (evidence register EV entries)
     scoring:
       screening: ian_screening_score
       context: ian_context_score_equal
@@ -122,7 +158,8 @@ profiles:
       - {id: AL142021, name: NICHOLAS}
       - {id: AL092023, name: HAROLD}
       - {id: AL022024, name: BERYL}
-    storm_selection_rule: storms with at least one TCEQ air emission positive  # outcome-dependent; to_confirm
+    storm_selection_rule: storms with at least one TCEQ air emission positive  # outcome availability influenced selection (EV11)
+    storm_selection_use: regression reproduction only; confirmatory analyses need a storm set fixed without outcome data
     development_storm: AL092017
     expected_facility_storm_rows: 535261
     max_track_distance_km: 200
@@ -190,4 +227,24 @@ profiles:
       threshold_grid: [0.85, 0.99, 0.01]
     attribution:
       distance_thresholds_km: [50, 100, 150, 200, 300, 500]
+    nrc:
+      sheets: [INCIDENT_COMMONS, INCIDENT_DETAILS, MATERIAL_INVOLVED, CALLS]
+      screen_types: [FIXED, STORAGE TANK]
+      screen_cause: HURRICANE
+      storm_pattern: hurricane|tropical storm|storm surge
+      update_pattern: "(?i)UPDATE TO NRC REPORT\\s*#?\\s*([0-9]+)"
+      date_formats: ["%m/%d/%Y %H:%M", "%m/%d/%Y"]
+      excel_origin: "1899-12-30"
+      on_cycle: stop
+      quarantine_malformed_ids: [INCIDENT_DETAILS]
+      regression:
+        "2022": {reports: 23510, detail_rows: 23510, material_rows: 24013, missing_materials: 2280, multiple_material_rows: 1934, official_stationary: 38, extra_text_candidates: 3, screened_reports: 41, explicit_updates: 4, screened_incidents: 37, flag_N: 34, flag_Y: 3, screened_material_rows: 47, screened_reports_with_material: 41}
+        "2017": {missing_details: 146, self_referencing_updates: 1, screened_reports: 201, screened_incidents: 199}
+        screened_incidents: {"2004": 128, "2010": 4, "2017": 199, "2022": 37, "2025": 12}
+        national: {incidents: 3075, excel_serial_dates: 2154, unparsed_dates: 0, cross_year: 30}
+    tceq:
+      rn_pattern: "^RN[0-9]{9}$"
+      rn_invalid: [RN000000000]
+      epa_id_pattern: "^[A-Z]{2}[A-Z0-9]{10}$"
+      air_scrape_commit: 73e4e534f15bce27f4540b37a3ee387434de6d10
     regression_reference_groups: [nrc_national_processing, facility_storm_association]
