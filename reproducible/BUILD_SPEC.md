@@ -243,3 +243,28 @@ Regression results (stable identifiers, all shared columns):
 | TCEQ air candidates, exposure, positive pairs | 991, 203 and 132 identical; still programmatic candidates (EV02) |
 
 Blocked: Colab runtime; TIGER/Line 2022 county file; FRS national and state snapshots (Harvey and remaining Texas grids, B7/B8 similarity recomputation, TCEQ program links); NY candidate evidence; PRISM, Census, FEMA and CropScape downloads; component files of seven Texas storms; the StickNet raw data release.
+
+## 15. Phase 3A implementation record
+
+Scope: source provenance, the NRC and TCEQ review packages, the outcome-independent Texas cohort and the previously blocked regressions. No new module; modules 11-18 are still to come. Details are in `PHASE3A_REPORT.md`, `manifests/phase3a_verification.csv` and `manifests/scientific_blocker_status.csv`.
+
+New functions in existing modules:
+
+| Module | Functions | Purpose |
+| --- | --- | --- |
+| 03_acquire | `hg_snapshot_reconcile`, `hg_source_lineage`, `hg_bibliography`, `hg_bibtex` | snapshot checksums against package records; research copy versus provider snapshot; one bibliography |
+| 06_storms | `hg_independent_cohort`, `hg_cohort_inputs`, `hg_cohort_dates` | 32-storm outcome-independent cohort and the inputs each storm may use before its start |
+| 07_environment | `hg_prism_snapshot` | PRISM grids read in place from the archived daily files |
+| 10_matching | `hg_rater_agreement`, `hg_wilson`, `hg_review_audit`, `hg_benchmark_metrics`, `hg_benchmark_predictions`, `hg_match_candidates`, `hg_tceq_outcomes`, `hg_temporal_audit`, `hg_id_cases`, `hg_id_resolution`, `hg_threshold_select` | review statistics and support, held-out metrics with Wilson intervals, TCEQ outcome sets, leakage audit, development-split threshold selection |
+
+`hg_source_status` (03) now counts provider snapshots apart from research copies. Configuration: `study.yml` gains the profile `tx_independent_2004_2024` (cohort rule, historical cutoffs, census positions and totals, TCEQ review rules) and, in `nrc_national_2004_2025`, `review_benchmark_2026_12` (held out) and `development_benchmark` (Texas, selection on validation, one test evaluation). `sources.csv` gains SRC33 (NRC review package), SRC34 (TCEQ review package) and SRC35 (blocker-resolution and lineage packages); SRC06, SRC07 and SRC16 record their Phase 3A findings.
+
+Rules carried into later phases:
+
+1. The 150-case NRC sample is held out: no threshold or rule is tuned on it, and its labels are `algorithmic_candidate` until two independent human reviews with archived evidence exist (EV21).
+2. Thresholds are selected on the Texas development benchmark validation split and reported once on its test split; the benchmark contains positives only.
+3. TCEQ outcomes are reported spills. Facility links count only when the county and 2 km rule holds; storm text is a reference by the reporter, not causal attribution; all NRC overlap rejections are quarantined (EV22, EV23).
+4. Confirmatory work uses the 32-storm cohort and the historical cutoffs in `tx_independent_2004_2024.historical`; the 12-storm cohort is a regression set only. Results built from current provider revisions are retrospective reconstructions.
+5. Research copies and provider snapshots are kept apart: `manifests/source_lineage.csv` says which inputs are exact reproductions and which are replacements.
+
+Snapshot and large-file regressions run in Colab through `HazardGraph_Phase3A_Colab_verification.ipynb`, which reads `tests/logic/fixtures_phase3a.csv`, reassembles split archives, extracts package members and writes comparison tables. Locally (R 4.3.3): 126 tests, 895 expectations, 0 failures, 29 skipped (6 blocked, 3 needing the local mock service, 20 needing snapshots or large research files).

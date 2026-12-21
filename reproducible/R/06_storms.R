@@ -129,3 +129,30 @@ hg_field_peaks <- function(path) {
   if (any(x$evidence_status %in% "human_verified")) stop("Field peaks cannot be marked verified without the raw observation record")
   x
 }
+
+# Outcome-independent cohort: every HURDAT2 system with a fix within the distance of the state, any status, inside the year range
+hg_independent_cohort <- function(h, states, rule, borderline_km = 1) {
+  if (isTRUE(rule$outcome_dependent)) stop("An independent cohort cannot use an outcome-dependent rule")
+  cat <- hg_storm_catalog(h, states, rule$years, regions = rule$states, thresholds_km = rule$max_distance_km, study_km = rule$max_distance_km)$catalog
+  out <- hg_storm_cohort(cat, rule[c("years", "max_distance_km", "basis")])
+  out$fixes <- as.integer(table(h$tracks$storm_id)[out$storm_id])
+  out$days <- as.integer(as.Date(out$end_date) - as.Date(out$start_date)) + 1L
+  out$borderline <- abs(out$min_distance_km - rule$max_distance_km) <= borderline_km
+  near <- cat[abs(cat$min_distance_km - rule$max_distance_km) <= borderline_km, c("storm_id", "min_distance_km")]
+  attr(out, "borderline") <- near
+  message("Independent cohort: ", nrow(out), " storms, ", sum(out$days), " storm-days, ", nrow(near), " within ", borderline_km, " km of the cutoff")
+  out[order(out$start_date), ]
+}
+
+# Inputs each storm may use under the historical cutoff: data vintages fixed before the storm start, rainfall dates inside the storm window
+hg_cohort_inputs <- function(cohort, census_vintages = c(2000L, 2010L, 2020L), cutover = "07-01") {
+  s <- as.Date(cohort$start_date); e <- as.Date(cohort$end_date)
+  data.frame(storm_id = cohort$storm_id, start_date = s, end_date = e, cutoff = s,
+             tri_reporting_year = hg_vintage(s, rule = "report_year_lag", cutover = cutover),
+             population_vintage = hg_vintage(s, census_vintages, "latest_before_year"),
+             frs_rule = "registry CREATE_DATE <= storm start", nrc_workbooks = vapply(seq_along(s), function(i) paste(unique(format(c(s[i], e[i]), "%Y")), collapse = ";"), ""),
+             rainfall_dates = vapply(seq_along(s), function(i) length(seq(s[i], e[i], by = "day")), 1L), stringsAsFactors = FALSE)
+}
+
+# Rainfall dates the cohort needs, one per calendar day of any storm window
+hg_cohort_dates <- function(cohort) sort(unique(do.call(c, lapply(seq_len(nrow(cohort)), function(i) seq(as.Date(cohort$start_date[i]), as.Date(cohort$end_date[i]), by = "day")))))

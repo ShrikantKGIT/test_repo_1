@@ -1,8 +1,9 @@
 ctx <- local({ cfg <- hg_config("nc_ian_2022"); list(cfg = cfg, paths = hg_paths(cfg)) })
-test_that("registry covers all 32 sources and reports availability", {
+test_that("registry covers all 35 sources and reports availability", {
   s <- hg_sources(); st <- hg_source_status(ctx)
-  expect_equal(nrow(s), 32); expect_equal(sort(st$source_id), sort(s$source_id))
+  expect_equal(nrow(s), 35); expect_equal(sort(st$source_id), sort(s$source_id))
   expect_true(all(st$frozen_reproduction[st$source_id %in% c("SRC17", "SRC19", "SRC21", "SRC23")] == "unavailable: no registered snapshot"))
+  expect_equal(st$authoritative_snapshots[match(c("SRC04", "SRC06", "SRC17"), st$source_id)], c(1L, 2L, 1L))   # Phase 3A provider snapshots, kept apart from research copies
   expect_equal(st$frozen_reproduction[st$source_id == "SRC22"], "available")   # Phase 3 registered the frozen ASOS extract
 })
 test_that("frozen reproduction verifies every checksummed local snapshot", {
@@ -24,7 +25,7 @@ test_that("tampered snapshots fail and missing snapshots never fall back to live
   ctx2 <- ctx; ctx2$paths$cache <- tempfile()
   expect_error(hg_acquire(ctx2, "SRC14", "frozen", local_dir = d, drive = FALSE), "Integrity")
   expect_error(hg_acquire(ctx2, "SRC06", "frozen", drive = FALSE), "not available locally")
-  expect_error(hg_snapshot(ctx2, "SRC17"), "expected one registered snapshot")
+  expect_error(hg_snapshot(ctx2, "SRC19"), "expected one registered snapshot")
 })
 test_that("git sources must be pinned to a full commit", {
   expect_error(hg_fetch_git("greg-randall/tceq-air-quality-events", "main", "output/incidents.csv.zip", tempfile()), "pinned")
@@ -64,4 +65,55 @@ test_that("Frozen reproduction restores an immutable registered upstream file an
   p <- hg_acquire(ctx4, "SRC14", "frozen", snapshot_id = "T:ok", drive = FALSE)
   expect_equal(attr(p, "record")$status, "frozen_verified"); expect_equal(unname(hg_md5(p)), unname(hg_md5(f)))
   ctx4$paths$cache <- tempfile(); expect_error(hg_acquire(ctx4, "SRC14", "frozen", snapshot_id = "T:bad", drive = FALSE), "Integrity")
+})
+
+test_that("snapshot reconciliation separates exact matches, mirrors, split archives and unregistered files", {
+  obs <- data.frame(file = c("a.zip", "b.zip", "c.zip", "d.zip.p1", "d.zip.p2", "d.zip", "f.zip.p1", "f.zip", "m.zip"), bytes = c(1, 2, 3, 4, 5, 9, 6, 6, 7),
+                    sha256 = c("aa", "bb", "cc", "d1", "d2", "dd", "f1", "ff", "mm"), assembled_from = c("", "", "", "", "", "d.zip.p1;d.zip.p2", "", "f.zip.p1", ""))
+  exp <- data.frame(file = c("a.zip", "b.zip", "d.zip.p1", "d.zip.p2", "f.zip", "mirror.zip"), bytes = c(1, 2, 4, 5, 6, 7), sha256 = c("AA", "xx", "d1", "d2", "ff", "mm"))
+  x <- suppressMessages(hg_snapshot_reconcile(obs, exp, aliases = c("m.zip" = "mirror.zip"))); s <- stats::setNames(x$status, x$file)
+  expect_equal(s[["a.zip"]], "exact_match"); expect_equal(s[["b.zip"]], "different_bytes"); expect_equal(s[["c.zip"]], "observed_not_registered")
+  expect_equal(s[["d.zip"]], "assembled_from_verified_parts"); expect_equal(s[["f.zip.p1"]], "part_of_verified_assembly"); expect_equal(s[["m.zip"]], "exact_match")
+  expect_error(hg_snapshot_reconcile(obs[c("file", "bytes")], exp), "need")
+})
+
+test_that("source lineage keeps exact reproductions apart from replacements and new sources", {
+  lg <- data.frame(source_id = c("S1", "S2", "S3", "S4", "S5"), file_name = c("a.csv", "b.zip", "c.tif", "d.zip", "e.csv"), bytes = c("10", "20", "30", "40", "50"),
+                   sha256 = c("h1", "", "h3", "", "h5"), md5 = c("", "", "", "", ""))
+  cu <- data.frame(source_id = c("S1", "S2", "S3", "S4", "S6"), file = c("raw/a.csv", "raw/b2.zip", "raw/c.tif", "raw/d2.zip", "raw/new.csv"), bytes = c("10", "20", "30", "41", "60"),
+                   sha256 = c("H1", "zz", "other", "yy", "nn"), md5 = c("", "", "", "", ""))
+  x <- suppressMessages(hg_source_lineage(lg, cu)); r <- stats::setNames(x$relation, ifelse(x$legacy_file == "", x$current_file, x$legacy_file))
+  expect_equal(r[["a.csv"]], "exact_reproduction"); expect_equal(r[["b.zip"]], "same_bytes_hash_pending"); expect_equal(r[["c.tif"]], "same_bytes_different_content")
+  expect_equal(r[["d.zip"]], "replacement_legacy_hash_unrecorded"); expect_equal(r[["e.csv"]], "no_authoritative_snapshot"); expect_equal(r[["raw/new.csv"]], "new_source_snapshot")
+})
+
+test_that("bibliography merges provider and method references with unique keys", {
+  pr <- data.frame(citation_key = c("src01", "src07"), author = c("US EPA", "NOAA NHC"), title = c("TRI", "HURDAT2"), url = c("u1", "u2"), accessed = "2026-12-20",
+                   source_id = c("SRC01", "SRC07"), citation_role = "provider", notes = c("n1", NA))
+  me <- data.frame(key = "src07_format", author = "NOAA NHC", title = "Format", year = 2019, url = "u3", purpose = "method")
+  b <- hg_bibliography(pr, me); expect_equal(b$key, c("src01", "src07", "src07_format")); expect_equal(b$origin, c("provider record", "provider record", "method reference"))
+  tx <- hg_bibtex(b); expect_equal(sum(grepl("^@misc\\{", tx)), 3); expect_true(any(grepl("year = \\{2019\\}", tx)))
+  me$key <- "src01"; expect_error(hg_bibliography(pr, me), "Duplicate")
+})
+
+test_that("committed reconciliation and bibliography manifests regenerate from the package records", {
+  ps <- jsonlite::fromJSON(pkg("prior_storage_manifest.json")); ns <- rd(pkg("new_storage_manifest.csv")); pd <- rd(pkg("prior_download_manifest.csv"))
+  rec <- rd(file.path(Sys.getenv("HG_ROOT"), "manifests", "snapshot_reconciliation.csv"))
+  ex <- rbind(data.frame(key = ps$archive, bytes = as.character(ps$bytes), sha256 = ps$sha256), data.frame(key = ns$file, bytes = ns$bytes, sha256 = ns$sha256),
+              data.frame(key = basename(pd$file[pd$status == "downloaded"]), bytes = pd$bytes[pd$status == "downloaded"], sha256 = pd$sha256[pd$status == "downloaded"]))
+  ok <- rec$status == "exact_match" & rec$expected_source != "reviewed package copy"; k <- ifelse(is.na(rec$expected_key) | rec$expected_key == "", sub("^SRC[0-9]{2}_", "", rec$file), rec$expected_key)
+  expect_equal(tolower(ex$sha256[match(k[ok], ex$key)]), rec$sha256_observed[ok])
+  bib <- rd(file.path(Sys.getenv("HG_ROOT"), "manifests", "bibliography.csv"))
+  b <- hg_bibliography(rd(pkg("prior_bibliography.csv")), rd(pkg("bibliography_addendum.csv"))); expect_equal(bib$key, b$key); expect_equal(bib$url, b$url)
+})
+
+test_that("snapshot files used in this run carry the reconciled checksums", {
+  testthat::skip_if_not(nzchar(SNAP) && dir.exists(SNAP), "snapshot folder not available")
+  rec <- rd(file.path(Sys.getenv("HG_ROOT"), "manifests", "snapshot_reconciliation.csv"))
+  f <- list.files(SNAP, full.names = TRUE); f <- f[basename(f) %in% rec$file]
+  testthat::skip_if(!length(f), "no reconciled snapshot files in this run")
+  expect_equal(hg_sha256(f), rec$sha256_observed[match(basename(f), rec$file)])
+  mem <- rd(file.path(Sys.getenv("HG_ROOT"), "manifests", "snapshot_members.csv"))
+  g <- list.files(SNAP, recursive = TRUE, full.names = TRUE); g <- g[dirname(g) != normalizePath(SNAP) & basename(g) %in% basename(mem$member)]
+  if (length(g)) { m <- mem[match(basename(g), basename(mem$member)), ]; expect_equal(hg_sha256(g), m$sha256_expected); record(data.frame(file = basename(g), sha256 = m$sha256_expected, status = "sha256_verified"), "snapshot_member_hashes") }
 })

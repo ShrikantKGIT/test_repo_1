@@ -27,8 +27,8 @@ test_that("TRI 2022 chemical quantities match the frozen chemical table", {
 ref_tbl <- function(f) as.data.frame(readr::read_csv(fx("drive", f), col_types = readr::cols(.default = "c"), progress = FALSE))
 # Compare every shared column by stable identifier; returns identifiers whose values differ
 afo_bounds <- hg_config("nc_ian_2022")$profile$inventory_layers$afo_coordinate_bounds
-layer_diff <- function(src, raw, ref, idc) {
-  r <- sf::st_drop_geometry(hg_hazard_layer(fx("drive", raw), src, cty, 5070, target = "37119", bounds = afo_bounds)$data); ref <- ref_tbl(ref)
+layer_diff <- function(src, raw, ref, idc, counties = cty) {
+  r <- sf::st_drop_geometry(hg_hazard_layer(fx("drive", raw), src, counties, 5070, target = "37119", bounds = afo_bounds)$data); ref <- ref_tbl(ref)
   names(ref)[names(ref) == "intersects_mecklenburg"] <- "intersects_target"
   out <- list(missing = setdiff(ref[[idc]], r$site_id), extra = setdiff(r$site_id, ref[[idc]]), columns = list())
   m <- merge(r, ref, by.x = "site_id", by.y = idc, suffixes = c("", ".ref"))
@@ -139,4 +139,67 @@ test_that("MRDS archive intake reconciles source-reported and spatial state memb
   expect_equal(r[["raw_records"]], 5182); expect_equal(r[["failed_coordinate_qa"]], 1); expect_equal(r[["spatially_inside_state"]], 5178, info = boundary_note)
   expect_equal(r[["source_state_not_spatial"]], 1 + 1); expect_equal(nrow(m$data), 5178); expect_false("X1" %in% m$data$dep_id)
   expect_equal(r[["target_county_records"]], 91)
+})
+
+# Phase 3A: authoritative snapshots (HG_SNAPSHOTS) and research copies (HG_SNAPSHOTS/legacy)
+tiger <- function() suppressMessages(hg_counties(sn("tl_2022_us_county.zip"), "37", 5070, expected = 100, required_product = "tiger_line"))
+
+test_that("full TIGER/Line 2022 counties remove the twelve documented boundary differences (EV10)", {
+  ct <- tiger(); expect_equal(attr(ct, "boundary_product"), "tiger_line")
+  sub <- layer_diff("SRC13", "hifld_substations_oct2022_access_20260901.geojson", "nc_hifld_substations_oct2022_access_20260901.csv", "substation_site_id", ct)
+  ww <- layer_diff("SRC11", "nc_deq_npdes_wastewater_access_20260831.geojson", "nc_npdes_wastewater_permits_access_20260831.csv", "wastewater_site_id", ct)
+  bf <- layer_diff("SRC10", "nc_deq_brownfields_boundaries_access_20260831.geojson", "nc_brownfields_projects_access_20260831.csv", "brownfield_project_id", ct)
+  fips <- ref_tbl("nc_mrds_sites_fips.csv"); x <- fips[setdiff(names(fips), c("state_fips", "county_fips", "county_geoid", "census_county"))]
+  x$latitude <- as.numeric(x$latitude); x$longitude <- as.numeric(x$longitude); x$valid_coordinates <- as.logical(x$valid_coordinates)
+  y <- hg_facility_counties(x, ct, 5070, boundary_recovery = TRUE); mr <- x$dep_id[!mapply(identical, y$county_geoid, fips$county_geoid)]
+  record(data.frame(layer = c("substations", "wastewater", "brownfields", "mrds"), differing_columns = c(length(sub$columns), length(ww$columns), length(bf$columns), NA),
+                    missing = c(length(sub$missing), length(ww$missing), length(bf$missing), NA), differing_records = c(length(unique(unlist(sub$columns))), length(unique(unlist(ww$columns))), length(unique(unlist(bf$columns))), length(mr))), "tiger_boundary_regression")
+  expect_equal(sub$columns, list()); expect_length(ww$missing, 0); expect_equal(ww$columns, list()); expect_equal(bf$columns, list()); expect_length(mr, 0)
+})
+
+test_that("the manually downloaded MRDS archive is byte-identical to the research copy and the institutional mirror", {
+  cfg <- hg_config("nc_ian_2022"); s <- rd(file.path(Sys.getenv("HG_ROOT"), "manifests", "source_snapshots.csv"))
+  man <- hg_sha256(sn("mrds-csv.zip")); expect_equal(man, s$sha256[s$snapshot_id == "SRC06:mrds-csv.zip:manual_2026-12-20"])
+  expect_equal(man, s$sha256[s$snapshot_id == "SRC06:mrds-csv_institutional_archive.zip"])
+  expect_equal(hg_sha256(sn("legacy", "mrds-csv.zip")), man)
+})
+
+test_that("MRDS intake from the archive reproduces the research North Carolina records under TIGER/Line counties", {
+  m <- suppressMessages(hg_mrds(sn("mrds-csv.zip"), tiger(), 5070, "37", "NC", target = "37119")); fips <- ref_tbl("nc_mrds_sites_fips.csv")
+  record(m$reconciliation, "mrds_archive_reconciliation")
+  k <- match(fips$dep_id, m$data$dep_id); expect_false(anyNA(k)); expect_identical(m$data$county_geoid[k], fips$county_geoid)
+  cls <- ref_tbl("nc_mrds_sites_classified.csv"); kk <- match(cls$dep_id, m$data$dep_id); expect_false(anyNA(kk))
+  expect_identical(ifelse(m$data$resource_category[kk] == "", NA, m$data$resource_category[kk]), cls$resource_category)
+  extra <- setdiff(m$data$dep_id, fips$dep_id); record(data.frame(dep_id = extra), "mrds_spatial_not_in_research_table")
+})
+
+test_that("historical TRI reporters from the EPA archives are compared with the research Texas tables", {
+  yrs <- c(2003L, 2004L, 2006L, 2007L, 2016L, 2018L, 2019L, 2020L, 2022L)
+  recs <- do.call(rbind, lapply(yrs, function(y) suppressMessages(hg_tri_history_records(sn("tri", sprintf("us_%d_1.zip", y)), y, "TX"))))
+  h <- suppressMessages(hg_tri_history(recs, yrs)); record(h$audit, "tri_history_audit")
+  cmp <- do.call(rbind, lapply(yrs, function(y) {
+    ref <- unique(rd(fx("drive", sprintf("tri_tx_%d_v2.csv", y)))$REGISTRY_ID); got <- h$data$REGISTRY_ID[h$data$tri_year == y]
+    data.frame(tri_year = y, research = length(ref), archive = length(got), both = length(intersect(ref, got)), research_only = length(setdiff(ref, got)), archive_only = length(setdiff(got, ref)))
+  }))
+  record(cmp, "tri_history_comparison")
+  expect_true(all(cmp$archive > 0)); expect_true(all(h$audit$final_facilities >= h$audit$original_facilities))
+  expect_equal(cmp$research_only + cmp$archive_only, rep(0L, length(yrs)), info = "TRI archives are current EPA revisions; any difference is a replacement effect, recorded in tri_history_comparison")
+})
+
+test_that("cohort TRI years are all present in the archive set", {
+  co <- rd(pkg("historical_eligibility.csv")); yrs <- sort(unique(as.integer(co$tri_reporting_year)))
+  expect_length(yrs, hg_config("tx_independent_2004_2024")$profile$cohort$expected$tri_years)
+  for (y in yrs) expect_true(file.exists(sn("tri", sprintf("us_%d_1.zip", y))), label = paste("TRI", y))
+})
+
+test_that("the EPA national FRS snapshot replaces the research copy; per-state differences are recorded", {
+  states <- hg_config("nrc_national_2004_2025")$profile$frs_inventory_states
+  f <- suppressMessages(hg_frs_inventory(sn("SRC16_national_single.zip"), states)); record(f$qa, "frs_national_qa")
+  cmp <- do.call(rbind, lapply(states, function(st) {
+    p <- fx("p3", sprintf("frs_%s_20261104.csv", tolower(st))); ids <- unique(readr::read_csv(p, col_select = "REGISTRY_ID", col_types = "c", progress = FALSE)$REGISTRY_ID)
+    got <- unique(f$data$REGISTRY_ID[f$data$STATE_CODE == st])
+    data.frame(state = st, research = length(ids), snapshot = length(got), both = length(intersect(ids, got)), research_only = length(setdiff(ids, got)), snapshot_only = length(setdiff(got, ids)))
+  }))
+  record(cmp, "frs_state_comparison")
+  expect_true(all(cmp$snapshot > 0)); expect_true(all(cmp$both / cmp$research > 0.9))
 })

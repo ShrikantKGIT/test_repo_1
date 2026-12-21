@@ -131,3 +131,21 @@ test_that("Provisional review labels are never upgraded to verified observations
   expect_true(all(pos$evidence_status == "programmatic_candidate" & !pos$independently_verified & is.na(pos$confirmed_release))); expect_false(any(hg_release_confirmed(pos)))
   assign("review_status_counts", list(benchmark = table(b$evidence_status), queue = table(qd$original_verification)), envir = globalenv())
 })
+
+test_that("all 22 NRC workbooks reproduce the yearly summaries and the 3,075-incident national table", {
+  cfg <- hg_config("nrc_national_2004_2025")$profile; yrs <- seq(cfg$years[1], cfg$years[2]); rg <- rules$regression
+  wb <- vapply(yrs, function(y) sn("nrc", sprintf("CY%02d.xlsx", y %% 100)), "")
+  ys <- lapply(seq_along(yrs), function(i) suppressMessages(hg_nrc_year(wb[i], yrs[i], rules, rg[[as.character(yrs[i])]])))
+  q <- do.call(rbind, lapply(seq_along(yrs), function(i) { v <- stats::setNames(ys[[i]]$qa$count, ys[[i]]$qa$metric)
+    data.frame(year = yrs[i], md5 = ys[[i]]$provenance$md5, reports = v[["reports"]], screened = v[["screened_reports"]], candidates = v[["screened_incidents"]],
+               unknown_flags = v[["flag_unknown"]], missing_details = v[["missing_details"]]) }))
+  record(q, "nrc_workbook_summary")
+  a <- rd(rf("validation__historical_incidents__national_batch_v4__annual_summary.csv")); a <- a[match(yrs, as.integer(a$year)), ]
+  expect_equal(q$md5, a$md5)
+  for (k in c("reports", "screened", "candidates", "unknown_flags", "missing_details")) expect_equal(q[[k]], as.numeric(a[[k]]), label = k)
+  for (y in names(rg$screened_incidents)) expect_equal(q$candidates[q$year == as.integer(y)], rg$screened_incidents[[y]], label = paste("screened incidents", y))
+  n <- suppressMessages(hg_nrc_national(ys, rules$update_pattern)); v <- stats::setNames(n$qa$count, n$qa$metric); record(n$qa, "nrc_national_qa")
+  expect_equal(v[["incidents"]], rg$national$incidents); expect_equal(v[["excel_serial_dates"]], rg$national$excel_serial_dates)
+  expect_equal(v[["unparsed_dates"]], rg$national$unparsed_dates); expect_equal(v[["cross_year"]], rg$national$cross_year)
+  ref <- rd(rf("validation__historical_incidents__national_matching_v5__national_incidents.csv")); expect_setequal(n$incidents$incident_id, ref$incident_id)
+})

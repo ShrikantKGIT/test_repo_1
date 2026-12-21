@@ -241,7 +241,65 @@ hg_source_status <- function(ctx) {
     s <- snap[snap$source_id == src$source_id[i] & snap$status == "frozen_reference", , drop = FALSE]
     data.frame(source_id = src$source_id[i], dataset = src$dataset[i], adapter = src$adapter[i], provenance_status = src$provenance_status[i],
                frozen_snapshots = nrow(s), checksummed = sum(!is.na(s$sha256) | !is.na(s$md5)),
+               authoritative_snapshots = sum(snap$source_id == src$source_id[i] & snap$status %in% c("authoritative_snapshot", "mirror_snapshot") & !is.na(snap$sha256)),
                frozen_reproduction = if (!nrow(s)) "unavailable: no registered snapshot" else if (all(!is.na(s$sha256) | !is.na(s$md5))) "available" else "partial: checksum pending",
                refresh = if (src$adapter[i] %in% c("http", "arcgis", "socrata", "git", "index")) "automated" else src$adapter[i], stringsAsFactors = FALSE)
   }))
+}
+
+# Reconcile observed snapshot checksums with recorded expectations; a byte or hash difference is a different source, never a silent replacement
+hg_snapshot_reconcile <- function(observed, expected, key = "file", aliases = character()) {
+  for (d in list(observed, expected)) if (!all(c(key, "bytes", "sha256") %in% names(d))) stop("Snapshot tables need ", key, ", bytes and sha256")
+  observed$expected_key <- ifelse(observed[[key]] %in% names(aliases), aliases[observed[[key]]], observed[[key]])
+  e <- expected; names(e)[names(e) == key] <- "expected_key"
+  x <- merge(observed, e, by = "expected_key", all.x = TRUE, suffixes = c("_observed", "_expected"))
+  x$status <- ifelse(is.na(x$sha256_expected) | x$sha256_expected == "", "observed_not_registered",
+                ifelse(tolower(x$sha256_observed) == tolower(x$sha256_expected) & as.numeric(x$bytes_observed) == as.numeric(x$bytes_expected), "exact_match", "different_bytes"))
+  if ("assembled_from" %in% names(x)) {
+    parts <- unlist(strsplit(x$assembled_from[x$status == "exact_match" & hg_present(x$assembled_from)], ";"))
+    x$status[x$status == "observed_not_registered" & x[[key]] %in% parts] <- "part_of_verified_assembly"
+    built <- x$status == "observed_not_registered" & hg_present(x$assembled_from) & vapply(strsplit(ifelse(is.na(x$assembled_from), "", x$assembled_from), ";"), function(p) length(p) > 0 && all(x$status[x[[key]] %in% p] == "exact_match") && all(p %in% x[[key]]), logical(1))
+    x$status[built] <- "assembled_from_verified_parts"
+  }
+  message("Snapshot reconciliation: ", paste(names(table(x$status)), table(x$status), sep = " ", collapse = "; "))
+  x
+}
+
+# Lineage between the research copies and the authoritative snapshots of each source: exact reproduction, pending hash, or replacement
+hg_source_lineage <- function(legacy, current) {
+  h <- function(v) ifelse(is.na(v), "", tolower(v))
+  out <- lapply(seq_len(nrow(legacy)), function(i) {
+    l <- legacy[i, ]; cur <- current[current$source_id == l$source_id, , drop = FALSE]
+    j <- which((h(cur$sha256) != "" & h(cur$sha256) == h(l$sha256)) | (h(cur$md5) != "" & h(cur$md5) == h(l$md5)))
+    b <- which(as.character(cur$bytes) == as.character(l$bytes))
+    rel <- if (length(j)) "exact_reproduction" else if (length(b) && h(l$sha256) == "" && h(l$md5) == "") "same_bytes_hash_pending" else if (length(b)) "same_bytes_different_content" else if (nrow(cur) && h(l$sha256) == "" && h(l$md5) == "") "replacement_legacy_hash_unrecorded" else if (nrow(cur)) "replacement" else "no_authoritative_snapshot"
+    k <- c(j, b)[1]
+    data.frame(source_id = l$source_id, legacy_file = l$file_name, legacy_bytes = l$bytes, legacy_sha256 = h(l$sha256), relation = rel,
+               current_file = if (!is.na(k)) cur$file[k] else paste(basename(cur$file), collapse = ";"), current_bytes = if (!is.na(k)) cur$bytes[k] else "",
+               current_sha256 = if (!is.na(k)) h(cur$sha256[k]) else "", stringsAsFactors = FALSE)
+  })
+  x <- do.call(rbind, out); used <- x$current_file[!grepl("^replacement", x$relation)]
+  new <- current[!current$file %in% used & !current$source_id %in% legacy$source_id, , drop = FALSE]
+  if (nrow(new)) x <- rbind(x, data.frame(source_id = new$source_id, legacy_file = "", legacy_bytes = "", legacy_sha256 = "", relation = "new_source_snapshot",
+                                          current_file = new$file, current_bytes = new$bytes, current_sha256 = h(new$sha256)))
+  message("Source lineage: ", paste(names(table(x$relation)), table(x$relation), sep = " ", collapse = "; "))
+  x[order(x$source_id, x$relation), ]
+}
+
+# One bibliography from the source-provider records and the method references; keys stay unique and every entry keeps its role
+hg_bibliography <- function(provider, methods) {
+  a <- data.frame(key = provider$citation_key, author = provider$author, title = provider$title, year = NA_character_, url = provider$url, accessed = provider$accessed,
+                  source_id = provider$source_id, role = provider$citation_role, note = provider$notes, origin = "provider record", stringsAsFactors = FALSE)
+  b <- data.frame(key = methods$key, author = methods$author, title = methods$title, year = as.character(methods$year), url = methods$url, accessed = NA_character_,
+                  source_id = NA_character_, role = "method or documentation reference", note = methods$purpose, origin = "method reference", stringsAsFactors = FALSE)
+  x <- rbind(a, b)
+  if (anyDuplicated(x$key)) stop("Duplicate bibliography keys: ", paste(unique(x$key[duplicated(x$key)]), collapse = ", "))
+  x[order(x$key), ]
+}
+
+hg_bibtex <- function(x) {
+  esc <- function(v) gsub("([{}])", "\\\\\\1", v)
+  f <- function(k, v, wrap = FALSE) if (is.na(v) || v == "") NULL else sprintf("  %s = {%s}", k, if (wrap) paste0("{", esc(v), "}") else esc(v))
+  unlist(lapply(seq_len(nrow(x)), function(i) c(sprintf("@misc{%s,", x$key[i]),
+    paste(c(f("author", x$author[i], TRUE), f("title", x$title[i], TRUE), f("year", x$year[i]), f("url", x$url[i]), f("urldate", x$accessed[i]), f("note", x$note[i])), collapse = ",\n"), "}", "")))
 }

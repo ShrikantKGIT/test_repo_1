@@ -44,3 +44,14 @@ test_that("runtime archive is restored only when runtime and package manifest ve
   other_r <- mk("3.0.0", "noble", cfg$universal$runtime$amadeus_commit, c(amadeus = "1.2.3", fakepkg = "0.1"))   # an R version no runtime uses
   expect_error(hg_restore_archive(cfg, other_r, tempfile()), "rejected")
 })
+
+test_that("a Colab run uses the pinned R version, the restored research library and the pinned wind model", {
+  testthat::skip_if_not(nzchar(Sys.getenv("HG_COLAB")), "not a Colab run")
+  rt <- hg_config("tx_independent_2004_2024")$universal$runtime
+  expect_equal(as.character(getRversion()), rt$r_version)
+  m <- Sys.getenv("HG_RUNTIME_MANIFEST"); expect_true(file.exists(m)); mf <- readRDS(m)
+  expect_equal(mf$amadeus_commit, rt$amadeus_commit)
+  expect_equal(as.character(utils::packageVersion("stormwindmodel")), rt$wind_model$version)
+  expect_equal(as.character(utils::packageVersion("weathermetrics")), rt$wind_model$dependency_weathermetrics$version)
+  expect_equal(unname(sf::sf_extSoftVersion()["GDAL"]), rt$gdal_version)
+})

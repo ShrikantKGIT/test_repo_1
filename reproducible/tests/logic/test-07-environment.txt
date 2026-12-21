@@ -73,10 +73,66 @@ test_that("land-cover features reproduce the frozen Mecklenburg table", {
   expect_equal(nrow(x$classes), nrow(rd(fx("p3", "meck_cdl_classes.csv"))))
 })
 
-test_that("county boundaries required by the hazard-layer method are unresolved", {
-  blocked("TIGER/Line 2022 national county file (tl_2022_us_county.zip) not available; host not reachable from the build environment (EV10)")
+test_that("TIGER/Line and cartographic county products differ only at the documented boundary records", {
+  tl <- suppressMessages(hg_counties(sn("tl_2022_us_county.zip"), "37", 5070, expected = 100)); cb <- hg_read(fx("drive", "nc_counties_fips.gpkg"))
+  expect_equal(attr(tl, "boundary_product"), "tiger_line")
+  m <- rd(fx("drive", "nc_mrds_sites_fips.csv")); m <- m[!is.na(suppressWarnings(as.numeric(m$latitude))), ]
+  pts <- sf::st_as_sf(data.frame(id = m$dep_id, lon = as.numeric(m$longitude), lat = as.numeric(m$latitude)), coords = c("lon", "lat"), crs = 4326)
+  d <- suppressMessages(hg_boundary_compare(pts, tl, cb, 5070, "id")); record(d, "mrds_boundary_product_differences")
+  expect_setequal(d$id, c("10026310", "10247973"))
 })
 
-test_that("environmental source regressions are unresolved", {
-  blocked("PRISM, Census block and FEMA NFHL regressions need source downloads from hosts not reachable from the build environment")
+test_that("PRISM daily archives are read in place and missing dates stop the run", {
+  d <- tempfile(); dir.create(d)
+  for (k in 1:2) { r <- terra::rast(nrows = 4, ncols = 4, xmin = -100, xmax = -96, ymin = 28, ymax = 32, crs = "EPSG:4269", vals = k * (1:16))
+    g <- file.path(d, sprintf("prism_ppt_us_25m_2017082%d.bil", k + 4)); terra::writeRaster(r, g, filetype = "EHdr", overwrite = TRUE)
+    old <- setwd(d); utils::zip(sprintf("prism_2017082%d.zip", k + 4), list.files(".", sprintf("2017082%d\\.(bil|hdr|prj)$", k + 4)), flags = "-q"); setwd(old) }
+  f <- hg_prism_snapshot(as.Date(c("2017-08-25", "2017-08-26")), d); expect_true(all(startsWith(f, "/vsizip/")))
+  p <- sf::st_as_sf(data.frame(id = "a", lon = -99.5, lat = 31.5), coords = c("lon", "lat"), crs = 4326)
+  x <- hg_rainfall(p, f, p$id); expect_equal(x$total_rain_mm, 3); expect_equal(x$max_daily_rain_mm, 2); expect_true(x$complete)
+  expect_error(hg_prism_snapshot(as.Date("2017-08-27"), d), "lacks 1 date")
+})
+
+storm_points <- function(s) {
+  w <- rd(fx("p3", if (s == "AL092017") "wind_harvey_qc.csv" else paste0("wind_", s, ".csv")))
+  sf::st_as_sf(data.frame(id = w$gridid, lon = as.numeric(w$glon), lat = as.numeric(w$glat)), coords = c("lon", "lat"), crs = 4326)
+}
+legacy_storms <- vapply(hg_config("tx_12_storms")$profile$storms, function(z) z$id, "")
+
+test_that("PRISM daily archives reproduce the research storm rainfall at every facility", {
+  pd <- sn("prism"); out <- list()
+  for (s in legacy_storms) {
+    r <- tryCatch(rd(fx("p3", paste0("rain_", s, ".csv"))), condition = function(e) NULL); if (is.null(r)) next
+    p <- storm_points(s); d <- seq(as.Date(r$rain_start[1]), as.Date(r$rain_end[1]), by = "day")
+    x <- hg_rainfall(p, hg_prism_snapshot(d, pd), p$id); m <- match(r$REGISTRY_ID, x$id)
+    ok <- !is.na(m); e <- abs(x$total_rain_mm[m] - as.numeric(r$total_rain_mm)); e2 <- abs(x$max_daily_rain_mm[m] - as.numeric(r$max_daily_rain_mm))
+    out[[s]] <- data.frame(storm_id = s, days = length(d), facilities = nrow(r), matched = sum(ok), max_abs_total = max(e, na.rm = TRUE), max_abs_daily = max(e2, na.rm = TRUE),
+                           complete_agree = sum(x$complete[m] == as.logical(r$complete), na.rm = TRUE))
+    expect_true(all(ok), label = s); expect_lt(max(e, na.rm = TRUE), 1e-4, label = paste(s, "total")); expect_lt(max(e2, na.rm = TRUE), 1e-4, label = paste(s, "max daily"))
+    expect_identical(x$complete[m], as.logical(r$complete), label = paste(s, "complete"))
+  }
+  testthat::skip_if(!length(out), "no research rainfall components available"); record(do.call(rbind, out), "prism_rainfall_regression")
+})
+
+test_that("decennial census blocks reproduce the research population within 1 km", {
+  cs <- hg_config("tx_independent_2004_2024")$profile$census; files <- c("2000" = "txgeo_uf1.zip", "2010" = "SRC27_tabblock2010_48_pophu.zip", "2020" = "SRC28_tl_2020_48_tabblock20.zip")
+  out <- list(); blocks <- list()
+  for (s in legacy_storms) {
+    r <- tryCatch(rd(fx("p3", paste0("population_", s, ".csv"))), condition = function(e) NULL); if (is.null(r)) next
+    v <- as.character(r$census_year[1]); expect_equal(as.integer(v), hg_vintage(as.Date(rd(fx("p3", paste0("rain_", s, ".csv")))$rain_start[1]), c(2000, 2010, 2020)), label = paste(s, "vintage"))
+    if (is.null(blocks[[v]])) blocks[[v]] <- suppressMessages(hg_census_blocks(sn(files[[v]]), as.integer(v), cs$state_totals[[v]], cs$sf1_positions))
+    p <- storm_points(s); x <- hg_population_within(p, blocks[[v]], 1000, 5070); m <- match(r$REGISTRY_ID, p$id)
+    out[[s]] <- data.frame(storm_id = s, vintage = v, facilities = nrow(r), matched = sum(!is.na(m)), differing = sum(x[m] != as.numeric(r$population_1km), na.rm = TRUE))
+    expect_false(anyNA(m), label = s); expect_equal(x[m], as.numeric(r$population_1km), label = paste(s, "population"))
+  }
+  testthat::skip_if(!length(out), "no research population components available"); record(do.call(rbind, out), "census_population_regression")
+})
+
+test_that("the archived Harris County NFHL reproduces the research Harvey flood zones", {
+  z <- sn("SRC25_NFHL_48201C.zip"); shp <- grep("S_FLD_HAZ_AR\\.shp$", utils::unzip(z, list = TRUE)$Name, value = TRUE); expect_length(shp, 1)
+  zones <- sf::st_read(paste0("/vsizip/", z, "/", shp), quiet = TRUE); f <- rd(fx("p3", "flood_harvey.csv")); f <- f[f$GEOID == "48201", ]
+  p <- storm_points("AL092017"); p <- p[p$id %in% f$gridid, ]
+  j <- hg_flood_zones(p, zones, p$id); key <- function(a, b, c) paste(a, b, c)
+  record(data.frame(research_rows = nrow(f), snapshot_rows = nrow(j), agreeing = length(intersect(key(f$gridid, f$FLD_ZONE, f$SFHA_TF), key(j$id, j$FLD_ZONE, j$SFHA_TF)))), "nfhl_harris_regression")
+  expect_setequal(key(j$id, j$FLD_ZONE, j$SFHA_TF), key(f$gridid, f$FLD_ZONE, f$SFHA_TF))
 })

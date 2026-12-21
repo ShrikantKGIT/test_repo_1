@@ -369,3 +369,146 @@ hg_tceq_positive <- function(review, exposure, contaminants, units, exclude, rep
   p$evidence_status <- rep("programmatic_candidate", nrow(p)); p$release_verification <- rep("not_independently_verified", nrow(p))
   list(evidence = e, positive = p)
 }
+
+# Agreement between two raters on categorical decisions: observed agreement, Cohen's kappa and the cross-tabulation
+hg_rater_agreement <- function(a, b) {
+  if (length(a) != length(b)) stop("Ratings differ in length")
+  lv <- sort(unique(c(a, b))); t <- table(rater_a = factor(a, lv), rater_b = factor(b, lv)); n <- sum(t)
+  po <- sum(diag(t)) / n; pe <- sum(rowSums(t) * colSums(t)) / n^2
+  list(n = n, agree = sum(diag(t)), observed = po, expected = pe, kappa = if (pe < 1) (po - pe) / (1 - pe) else NA_real_, table = t)
+}
+
+# Wilson score interval for a binomial proportion
+hg_wilson <- function(x, n, conf = 0.95) {
+  if (n == 0) return(c(estimate = NA_real_, lower = NA_real_, upper = NA_real_))
+  z <- stats::qnorm(1 - (1 - conf) / 2); p <- x / n; d <- 1 + z^2 / n; m <- (p + z^2 / (2 * n)) / d; h <- z * sqrt(p * (1 - p) / n + z^2 / (4 * n^2)) / d
+  c(estimate = p, lower = max(0, m - h), upper = min(1, m + h))
+}
+
+# Evidence behind each adjudicated identity decision; flags support that cannot carry a verified label
+hg_review_audit <- function(consensus, a, b, manual = NULL, id = "case_id", registry_pattern = "^110[0-9]{9}$", archived_sha = character()) {
+  k <- function(d) d[match(consensus[[id]], d[[id]]), , drop = FALSE]; a <- k(a); b <- k(b)
+  strip <- function(s) trimws(sub("^(\\[[^]]*\\][^|]*\\|\\s*)+", "", s))
+  n <- consensus$review_notes; search <- sub("Matched.*$", "", n)
+  hits <- lapply(regmatches(search, gregexpr("\\(([0-9]+)\\)", search)), function(v) as.integer(gsub("[()]", "", v)))
+  x <- data.frame(id = consensus[[id]], decision = consensus$review_decision, reviewer_a = a$review_decision, reviewer_b = b$review_decision, stringsAsFactors = FALSE)
+  x$identical_reviewer_notes <- strip(a$review_notes) == strip(b$review_notes)
+  x$scripted_search_record <- grepl("Strategies:|Searched EPA FRS", n)
+  x$zero_search_results <- vapply(hits, function(h) length(h) > 0 && all(h == 0), logical(1))
+  x$manual_tag <- grepl("[Manual review]", n, fixed = TRUE)
+  x$manual_record <- if (is.null(manual)) FALSE else consensus[[id]] %in% manual[[id]][hg_present(manual$manual_decision)]
+  x$adjudicated <- grepl("[Adjudicated", n, fixed = TRUE)
+  x$insufficient_details <- grepl("Insufficient identifying", n, fixed = TRUE)
+  x$registry_id_valid <- grepl(registry_pattern, consensus$review_registry_id)
+  x$evidence_url <- hg_present(consensus$review_evidence_url)
+  x$evidence_sha_format <- grepl("^[0-9a-f]{64}$", consensus$review_evidence_snapshot_sha256)
+  x$evidence_snapshot_archived <- consensus$review_evidence_snapshot_sha256 %in% archived_sha
+  x$support <- ifelse(x$decision == "Verified match", ifelse(x$adjudicated, "adjudicated_by_adopting_one_reviewer", "scripted_registry_search_score"),
+               ifelse(x$decision == "Verified nonmatch", ifelse(x$manual_tag & !x$manual_record, "manual_confirmation_not_recorded",
+               ifelse(x$zero_search_results, "absence_of_search_results", "candidates_below_search_threshold")), "insufficient_identifying_details"))
+  x$quarantine_reason <- ifelse(x$support == "manual_confirmation_not_recorded", "manual decision cited but absent from the manual review record",
+                         ifelse(x$support == "absence_of_search_results", "no registry search hits is not evidence of a nonmatch",
+                         ifelse(x$support == "adjudicated_by_adopting_one_reviewer", "disagreement resolved without independent evidence", NA)))
+  x$evidence_state <- ifelse(x$decision == "Unresolved", "unresolved", "algorithmic_candidate")
+  x
+}
+
+# Classification metrics with Wilson intervals; positives are verified matches, unresolved cases are excluded and counted
+hg_benchmark_metrics <- function(truth, predicted, truth_id = NULL, predicted_id = NULL, positive = "Verified match", negative = "Verified nonmatch") {
+  use <- truth %in% c(positive, negative); t <- truth[use] == positive; p <- as.logical(predicted[use])
+  if (anyNA(p)) stop("Predictions must be TRUE or FALSE for every evaluated case")
+  tp <- sum(t & p); fp <- sum(!t & p); tn <- sum(!t & !p); fn <- sum(t & !p)
+  row <- function(name, x, n) { w <- hg_wilson(x, n); data.frame(metric = name, numerator = x, denominator = n, estimate = unname(w[1]), lower = unname(w[2]), upper = unname(w[3])) }
+  out <- rbind(row("precision", tp, tp + fp), row("recall", tp, tp + fn), row("specificity", tn, tn + fp), row("accuracy", tp + tn, sum(use)))
+  pr <- out$estimate[1]; rc <- out$estimate[2]
+  out <- rbind(out, data.frame(metric = "f1", numerator = 2 * tp, denominator = 2 * tp + fp + fn, estimate = if (2 * tp + fp + fn) 2 * tp / (2 * tp + fp + fn) else NA, lower = NA, upper = NA))
+  if (!is.null(truth_id)) { tid <- truth_id[use]; pid <- predicted_id[use]; ok <- t & p & !is.na(pid)
+    out <- rbind(out, row("exact_registry_id_among_true_positives", sum(pid[ok] == tid[ok]), sum(ok))) }
+  attr(out, "confusion") <- c(tp = tp, fp = fp, tn = tn, fn = fn, excluded = sum(!use))
+  out
+}
+
+# TCEQ outcome sets: each criterion is kept separately and unsupported decisions are quarantined, not dropped
+hg_tceq_outcomes <- function(consensus, overlap, harvey = "AL092017", max_site_km = 2, address_similarity = 0.85, max_days = 1) {
+  x <- consensus; d <- suppressWarnings(as.numeric(x$min_reported_site_distance_km))
+  x$facility_rule_supported <- x$facility_verified == "Verified" & x$county_agreement %in% c("True", "TRUE") & !is.na(d) & d <= max_site_km
+  x$facility_adjudicated_only <- x$facility_verified == "Verified" & !x$facility_rule_supported
+  x$storm_text_reference <- x$hurricane_attribution_verified == "Verified" & x$narrative_storm_keyword_present %in% c("True", "TRUE")
+  o <- overlap; o$site <- hg_match_norm(x$site_address[match(o$tceq_incident_id, x$incident_id)], "address"); o$nrc <- hg_match_norm(o$nrc_address, "address")
+  o$same_number <- !is.na(hg_lead_number(o$site)) & hg_lead_number(o$site) == hg_lead_number(o$nrc)
+  o$address_sim <- ifelse(is.na(o$site) | is.na(o$nrc), NA, mapply(function(s, n) hg_similarity(s, n), o$site, o$nrc))
+  o$days_apart <- abs(as.numeric(as.Date(o$nrc_date) - as.Date(x$incident_start_date[match(o$tceq_incident_id, x$incident_id)])))
+  o$plausible <- o$same_number & !is.na(o$address_sim) & o$address_sim >= address_similarity & !is.na(o$days_apart) & o$days_apart <= max_days
+  pl <- tapply(o$plausible, o$tceq_incident_id, any); nl <- table(o$tceq_incident_id)
+  x$nrc_candidate_links <- as.integer(ifelse(x$incident_id %in% names(nl), nl[x$incident_id], 0L))
+  x$nrc_plausible_address_overlap <- x$incident_id %in% names(pl)[pl %in% TRUE]
+  x$overlap_state <- ifelse(x$nrc_candidate_links == 0, "no_candidate_in_screen", "unresolved_candidates")
+  x$overlap_quarantine <- x$nrc_overlap_status == "Rejected" & x$nrc_candidate_links > 0
+  x$harvey <- x$storm_id == harvey
+  sets <- list(facility_linked = x[x$incident_verified == "Verified" & x$facility_rule_supported, ],
+               storm_text_attributed = x[x$incident_verified == "Verified" & x$storm_text_reference, ],
+               non_harvey_no_overlap_candidate = x[x$incident_verified == "Verified" & !x$harvey & x$overlap_state == "no_candidate_in_screen", ])
+  s <- do.call(rbind, lapply(names(sets), function(k) { y <- sets[[k]]; data.frame(dataset = k, incidents = length(unique(y$incident_id)), facilities = length(unique(y$registry_id)),
+        storm_facility_pairs = nrow(unique(y[c("storm_id", "registry_id")])), storms = length(unique(y$storm_id)), harvey_incidents = sum(y$harvey)) }))
+  v <- x[x$incident_verified == "Verified", ]; key <- paste0(ifelse(v$facility_rule_supported, "F", "-"), ifelse(v$storm_text_reference, "A", "-"), ifelse(v$overlap_state == "no_candidate_in_screen", "O", "-"))
+  message("TCEQ outcomes: ", paste(s$dataset, s$incidents, sep = " ", collapse = "; "))
+  list(cases = x, links = o, datasets = sets, summary = s, intersections = as.data.frame(table(criteria = key), stringsAsFactors = FALSE))
+}
+
+# Temporal admissibility of outcome records: incident inside the storm window and facility registered before the storm
+hg_temporal_audit <- function(cases, cohort, lag_days = 1) {
+  m <- match(cases$storm_id, cohort$storm_id); s <- as.Date(cohort$start_date[m]); e <- as.Date(cohort$end_date[m]); d <- as.Date(cases$incident_start_date)
+  r <- as.Date(cases$registry_created)
+  data.frame(incident_id = cases$incident_id, storm_id = cases$storm_id, in_cohort = !is.na(m), before_storm = (d < s) %in% TRUE, after_window = (d > e + lag_days) %in% TRUE,
+             registry_after_storm_start = (r > s) %in% TRUE, registry_date_missing = is.na(r))
+}
+
+# Candidate registry identifiers behind the final status: B2, B5 and B6 evidence plus B8 above the threshold
+hg_match_candidates <- function(evidence, b8, threshold) {
+  lg <- function(v) as.logical(toupper(as.character(v))) %in% TRUE
+  e <- evidence[lg(evidence$B2) | lg(evidence$B5) | lg(evidence$B6), , drop = FALSE]
+  out <- data.frame(incident_id = e$incident_id, REGISTRY_ID = e$REGISTRY_ID, rule = rep("B1_B6", nrow(e)), similarity = rep(NA_real_, nrow(e)), stringsAsFactors = FALSE)
+  if (!is.null(b8) && nrow(b8)) { s <- b8[as.numeric(b8$similarity) >= threshold, , drop = FALSE]
+    out <- rbind(out, data.frame(incident_id = s$incident_id, REGISTRY_ID = s$REGISTRY_ID, rule = rep("B8", nrow(s)), similarity = as.numeric(s$similarity), stringsAsFactors = FALSE)) }
+  out[!duplicated(out[c("incident_id", "REGISTRY_ID")]), ]
+}
+
+# Algorithm decisions for benchmark cases; a link is predicted for unique status (strict) or any candidate (lenient)
+hg_benchmark_predictions <- function(cases, final, candidates = NULL, id = "incident_id", truth_id = "review_registry_id") {
+  f <- final[match(cases[[id]], final$incident_id), ]
+  if (anyNA(f$incident_id)) stop("Benchmark cases absent from matching output: ", sum(is.na(f$incident_id)))
+  out <- data.frame(case_id = cases$case_id, incident_id = cases[[id]], state = cases$state, truth = cases$review_decision, truth_registry_id = cases[[truth_id]],
+                    final_status = f$final_status, strict = f$final_status == "Unique", lenient = f$final_status != "Unmatched", stringsAsFactors = FALSE)
+  if (!is.null(candidates)) {
+    cs <- split(candidates$REGISTRY_ID, candidates$incident_id); k <- cs[out$incident_id]
+    out$candidate_evidence <- !vapply(k, is.null, logical(1)) | out$final_status == "Unmatched"
+    out$predicted_registry_id <- ifelse(out$strict, vapply(k, function(v) if (length(unique(v)) == 1) unique(v) else NA_character_, ""), NA_character_)
+    out$truth_among_candidates <- mapply(function(v, t) !is.null(v) && t %in% v, k, out$truth_registry_id)
+  }
+  out
+}
+
+# Development cases with provider-concordant registry identifiers, in the incident layout used by the matching rules
+hg_id_cases <- function(features) {
+  data.frame(incident_id = features$case_id, split = features$split, incident_date = as.Date(features$incident_date), workbook_year = format(as.Date(features$incident_date), "%Y"),
+             LOCATION_ADDRESS = toupper(trimws(sub(",.*$", "", features$physical_location))), LOCATION_NEAREST_CITY = toupper(trimws(features$nearest_city)),
+             RESPONSIBLE_COMPANY = toupper(trimws(sub(";.*$", "", features$reported_company))), stringsAsFactors = FALSE)
+}
+
+# Identity resolution per B8 threshold on cases with a reference identifier; all cases are positives, so only link-level rates are defined
+hg_id_resolution <- function(cases, candidates, reference, thresholds) {
+  ref <- reference$reference_registry_id[match(cases$incident_id, reference$case_id)]
+  if (anyNA(ref)) stop("Cases without a reference identifier: ", sum(is.na(ref)))
+  do.call(rbind, lapply(thresholds, function(t) {
+    c1 <- candidates[candidates$rule != "B8" | candidates$similarity >= t, , drop = FALSE]
+    s <- split(c1$REGISTRY_ID, c1$incident_id); k <- lapply(cases$incident_id, function(i) unique(s[[i]]))
+    n <- lengths(k); first <- vapply(k, function(v) if (length(v)) v[1] else NA_character_, "")
+    correct <- n == 1 & first %in% ref & first == ref
+    data.frame(threshold = t, cases = nrow(cases), unique = sum(n == 1), correct_unique = sum(correct), ambiguous = sum(n > 1), unmatched = sum(n == 0),
+               reference_among_candidates = sum(mapply(function(v, r) r %in% v, k, ref)), precision = if (sum(n == 1)) sum(correct) / sum(n == 1) else NA_real_,
+               recall = sum(correct) / nrow(cases), f1 = 2 * sum(correct) / (sum(n == 1) + nrow(cases)))
+  }))
+}
+
+# Threshold chosen on the development split only: highest F1, ties broken toward the stricter threshold
+hg_threshold_select <- function(res) res$threshold[order(-res$f1, -res$threshold)][1]

@@ -75,3 +75,43 @@ test_that("Ian track and the storm catalogue reproduce the frozen storm audit", 
 test_that("unresolved storm inputs stay visible", {
   blocked("raw StickNet time series not located (BAMS data DOI is a placeholder); summary values remain provisional (EV03)")
 })
+
+test_that("cohort inputs follow the historical cutoffs: TRI lag, census vintage and storm-window rainfall dates", {
+  co <- data.frame(storm_id = c("A", "B", "C", "D"), start_date = as.Date(c("2004-09-02", "2010-06-25", "2011-09-01", "2024-06-28")), end_date = as.Date(c("2004-09-04", "2010-06-26", "2011-09-03", "2024-06-29")))
+  x <- hg_cohort_inputs(co)
+  expect_equal(x$tri_reporting_year, c(2003L, 2008L, 2010L, 2022L)); expect_equal(x$population_vintage, c(2000L, 2000L, 2010L, 2020L))
+  expect_equal(x$rainfall_dates, c(3L, 2L, 3L, 2L)); expect_equal(x$cutoff, co$start_date); expect_equal(x$nrc_workbooks, c("2004", "2010", "2011", "2024"))
+  expect_length(hg_cohort_dates(co), 10)
+  expect_error(hg_independent_cohort(NULL, NULL, list(outcome_dependent = TRUE)), "outcome-dependent")
+})
+
+test_that("the outcome-independent rule selects the 32-storm Texas cohort of the blocker-resolution package", {
+  p <- hg_config("tx_independent_2004_2024")$profile; rule <- p$cohort
+  h <- suppressMessages(hg_hurdat2(fx("drive", "hurdat2_atlantic.txt"))); st <- sf::st_read(paste0("/vsizip/", fx("drive", "cb_2022_us_state_500k.zip")), quiet = TRUE)
+  co <- suppressMessages(hg_independent_cohort(h, st, rule, rule$borderline_km)); ref <- rd(pkg("independent_cohort.csv")); sc <- rd(pkg("cohort_spherical_check.csv"))
+  expect_equal(nrow(co), rule$expected$storms); expect_setequal(co$storm_id, ref$storm_id); expect_equal(sum(co$days), rule$expected$storm_days)
+  m <- match(ref$storm_id, co$storm_id)
+  expect_equal(format(as.Date(co$start_date[m])), ref$start_date); expect_equal(format(as.Date(co$end_date[m])), ref$end_date); expect_equal(co$days[m], as.integer(ref$days))
+  expect_lt(max(abs(co$min_distance_km[m] - as.numeric(ref$min_fix_state_km))), 1)
+  s <- sc[sc$storm_id %in% co$storm_id, ]; expect_lt(max(abs(co$min_distance_km[match(s$storm_id, co$storm_id)] - as.numeric(s$min_spherical_fix_boundary_km))), 1e-3)
+  expect_true(all(hg_config("tx_12_storms")$profile$storms |> vapply(function(z) z$id, "") %in% co$storm_id))
+  tr <- rd(pkg("cohort_tracks.csv")); r <- h$tracks[h$tracks$storm_id %in% co$storm_id, ]
+  k1 <- paste(r$storm_id, format(as.Date(r$date)), sprintf("%04d", as.integer(r$time)), round(r$latitude, 1), round(r$longitude, 1), r$wind_kt)
+  k2 <- paste(tr$storm_id, tr$date, tr$time, round(as.numeric(tr$latitude), 1), round(as.numeric(tr$longitude), 1), tr$wind_kt); expect_setequal(k1, k2)
+  inp <- hg_cohort_inputs(co); he <- rd(pkg("historical_eligibility.csv")); mm <- match(he$storm_id, inp$storm_id)
+  expect_equal(inp$tri_reporting_year[mm], as.integer(he$tri_reporting_year)); expect_equal(inp$population_vintage[mm], as.integer(he$population_vintage))
+  ri <- rd(pkg("required_inputs.csv")); d <- hg_cohort_dates(co); expect_length(d, rule$expected$rainfall_dates)
+  expect_setequal(format(d, "%Y%m%d"), ri$logical_id[ri$kind == "PRISM"]); expect_setequal(as.character(unique(inp$tri_reporting_year)), ri$logical_id[ri$kind == "TRI"])
+  record(merge(co[c("storm_id", "name", "start_date", "end_date", "days", "min_distance_km", "borderline")], inp[c("storm_id", "tri_reporting_year", "population_vintage", "nrc_workbooks", "rainfall_dates")], by = "storm_id"), "independent_cohort")
+})
+
+test_that("the official 2025 HURDAT2 release selects the same cohort with identical fixes", {
+  rule <- hg_config("tx_independent_2004_2024")$profile$cohort; st <- sf::st_read(paste0("/vsizip/", fx("drive", "cb_2022_us_state_500k.zip")), quiet = TRUE)
+  a <- suppressMessages(hg_hurdat2(sn("hurdat2-1851-2025-092326.txt"))); b <- suppressMessages(hg_hurdat2(fx("drive", "hurdat2_atlantic.txt")))
+  ca <- suppressMessages(hg_independent_cohort(a, st, rule)); cb <- suppressMessages(hg_independent_cohort(b, st, rule)); expect_setequal(ca$storm_id, cb$storm_id)
+  k <- function(t) { t <- t[t$storm_id %in% ca$storm_id, ]; paste(t$storm_id, t$datetime_utc, t$latitude, t$longitude, t$wind_kt, t$pressure_mb) }
+  expect_setequal(k(a$tracks), k(b$tracks))
+  sig <- function(t, s) { t <- t[t$storm_id == s, ]; paste(t$datetime_utc, t$latitude, t$longitude, t$wind_kt, t$pressure_mb, collapse = "|") }
+  ids <- union(a$tracks$storm_id, b$tracks$storm_id); d <- vapply(ids, function(s) sig(a$tracks, s) != sig(b$tracks, s), logical(1))
+  record(data.frame(storm_id = ids[d]), "hurdat2_release_differences")
+})

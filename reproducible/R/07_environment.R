@@ -114,6 +114,13 @@ hg_prism_files <- function(dates, dir, resolution = "4km") {
   prism::pd_to_file(pd)
 }
 
+# PRISM daily grids from archived provider files (one zip per day); the grid inside each zip is read in place
+hg_prism_snapshot <- function(dates, dir, pattern = "prism_%s.zip") {
+  f <- file.path(dir, sprintf(pattern, format(as.Date(dates), "%Y%m%d")))
+  if (any(miss <- !file.exists(f))) stop("PRISM archive lacks ", sum(miss), " date(s): ", paste(format(as.Date(dates)[miss]), collapse = ", "))
+  vapply(f, function(z) { b <- grep("\\.bil$", utils::unzip(z, list = TRUE)$Name, value = TRUE); if (length(b) != 1) stop(basename(z), ": expected one .bil grid"); paste0("/vsizip/", z, "/", b) }, "", USE.NAMES = FALSE)
+}
+
 # Storm-period rainfall at facilities: total and maximum daily values; incomplete days stay missing
 hg_rainfall <- function(points, files, ids) {
   r <- terra::rast(files)

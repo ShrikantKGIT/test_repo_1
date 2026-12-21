@@ -142,6 +142,23 @@ test_that("wind reconstruction, integration and QC reproduce four more Texas sto
   }
 })
 
-test_that("full-grid and source-dependent exposure regressions are unresolved", {
-  blocked("seven of twelve Texas storms (AL022024, AL092004, AL092008, AL092017, AL112019, AL142021, AL182005) not regressed: component files over the transfer limit or not fetched; grids need the FRS TX snapshot; PRISM, Census and FEMA hosts not reachable")
+test_that("wind reconstruction, integration and QC reproduce the remaining seven Texas storms from their research grids", {
+  skip_if_not_installed("stormwindmodel")
+  cfg <- hg_config("tx_harvey_2017"); st <- cfg$universal$runtime$wind_model$settings; h <- suppressMessages(hg_hurdat2(fx("drive", "hurdat2_atlantic.txt")))
+  fq <- rd(rf("processed__environment__environment_final_qc.csv")); out <- list()
+  for (s in c("AL092004", "AL182005", "AL092008", "AL092017", "AL112019", "AL142021", "AL022024")) {
+    w <- rd(fx("p3", if (s == "AL092017") "wind_harvey_qc.csv" else paste0("wind_", s, ".csv")))
+    tr <- hg_storm_track(h, s); start <- min(as.Date(tr$date)); ty <- hg_vintage(start, rule = "report_year_lag"); cy <- hg_vintage(start, c(2000, 2010, 2020))
+    land <- if ("glandsea" %in% names(w)) as.logical(w$glandsea) else rep(TRUE, nrow(w))
+    wg <- suppressMessages(hg_wind_field(hg_model_track(tr), data.frame(gridid = w$gridid, glat = as.numeric(w$glat), glon = as.numeric(w$glon), glandsea = land), st))
+    ev <- max(abs(wg$vmax_sust - as.numeric(w$vmax_sust))); expect_lt(ev, 1e-9, label = paste(s, "vmax")); expect_equal(wg$sust_dur, as.numeric(w$sust_dur), label = paste(s, "duration"))
+    wg$min_km <- hg_track_min_km(tr$latitude, tr$longitude, wg$glat, wg$glon)
+    r <- rd(fx("p3", paste0("rain_", s, ".csv"))); p <- rd(fx("p3", paste0("population_", s, ".csv"))); t <- rd(fx("drive", sprintf("tri_tx_%d_v2.csv", ty)))
+    e <- hg_environment(s, wg, data.frame(id = r$REGISTRY_ID, total_rain_mm = as.numeric(r$total_rain_mm), max_daily_rain_mm = as.numeric(r$max_daily_rain_mm), complete = as.logical(r$complete)),
+                        data.frame(id = p$REGISTRY_ID, population_1km = as.numeric(p$population_1km)), t$REGISTRY_ID, ty, cy)
+    q <- suppressMessages(hg_environment_qc(e, max(tr$wind_kt) * 0.514444, start, 200))$summary; f <- fq[fq$storm_id == s, ]
+    for (k in setdiff(names(f), "storm_id")) expect_equal(as.numeric(q[[k]]), as.numeric(f[[k]]), label = paste(s, k))
+    out[[s]] <- data.frame(storm_id = s, grid_points = nrow(w), max_abs_vmax = ev, tri_year = ty, census_year = cy)
+  }
+  record(do.call(rbind, out), "seven_storm_environment_regression")
 })

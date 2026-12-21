@@ -1,9 +1,7 @@
-# Verification steps that cannot run in the build environment. They stay as skipped tests so they are reported on every run.
-test_that("Colab runtime R 4.6.2 with the restored library archive is unverified", { blocked("Colab runtime not available to the build environment; library archive colab_r_libraries.zip (249 MB) not transferable") })
-test_that("full NRC workbook regressions are unresolved", { blocked("CY04-CY25.xlsx workbooks exceed the transfer limit and the source host is not reachable") })
-test_that("historical TRI regression is unresolved", { blocked("TRI basic data archives US_YYYY.zip not reachable") })
-test_that("FRS national inventory regression is unresolved", { blocked("FRS national_single.zip (357 MB) not reachable") })
-test_that("MRDS raw archive reconciliation is unresolved", { blocked("mrds-csv.zip (25.8 MB) exceeds the transfer limit") })
-test_that("TCEQ outcome pairs are unverified", { blocked("249 review-queue rows and 132 positive pairs are programmatic candidates pending verification (EV02)") })
-test_that("benchmark labels are unverified", { blocked("150 benchmark labels are provisional LLM-assisted review records pending human review (EV01)") })
-test_that("FRS provenance is unresolved", { blocked("FRS national single file origin URL and checksum not recorded (SRC16); derived state snapshots dated 2026-11-04 inherit the gap") })
+# Verification steps that no available input can settle. They stay as skipped tests so they are reported on every run.
+test_that("independent human review of NRC facility-identity labels is missing", { blocked("both 150-case reviews are scripted registry searches; 48 nonmatches cite a manual review absent from the manual review record; the six disagreements were resolved by adopting reviewer B (EV01, EV21)") })
+test_that("independent human review of TCEQ outcomes is missing", { blocked("TCEQ reviewer notes are identical for all 127 incidents; facility and storm decisions follow fixed rules; 48 rejected overlaps have an NRC report at the same street address within one day (EV02, EV22, EV23)") })
+test_that("evidence snapshots behind the review decisions are not archived", { blocked("review_evidence_snapshot_sha256 and evidence_sha256 values have no archived page bytes; none can be recomputed") })
+test_that("exact reproduction of the research FRS national copy is impossible", { blocked("the research copy (356,921,646 bytes) has no recorded origin or checksum; the EPA national snapshot SRC16 (358,058,809 bytes) is a replacement and differences are reported, not reproduced (SRC16)") })
+test_that("operational availability of historical inputs at storm time is not established", { blocked("TRI, FRS and Census inputs are current provider revisions; they support retrospective reconstruction only") })
+test_that("B7 company-similarity candidates cannot be regressed", { blocked("the research persisted no B7 candidate table; B7 metrics exist only against provisional labels") })

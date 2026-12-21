@@ -180,6 +180,147 @@ test_that("pilot candidates and registry reconciliation reproduce the frozen aud
   expect_equal(rc$status[m2], rr$status); expect_equal(sum(rc$status == "Strong candidate"), 5)
 })
 
-test_that("NY candidate evidence regression is unresolved", { blocked("candidate_evidence_NY.csv (11.6 MB) exceeds the Drive transfer limit of the build environment") })
-test_that("B7 and B8 similarity recomputation is unresolved", { blocked("FRS state snapshots frs_*_20261104.csv are not available; B8 thresholds are verified from the stored candidate table only") })
-test_that("TCEQ registry links from FRS program records are unresolved", { blocked("FRS program-link table (PGM_SYS_ACRNM TX-TCEQ ACR) not available; external_pool and air_review are taken as stored") })
+test_that("TCEQ regulated-entity links from the archived FRS program file reproduce the stored registry identifiers", {
+  pg <- as.data.frame(readr::read_csv(hg_extract(sn("state_combined_tx.zip"), "TX_PROGRAM_FILE\\.CSV$"), col_select = c("REGISTRY_ID", "PGM_SYS_ACRNM", "PGM_SYS_ID"), col_types = "ccc", progress = FALSE))
+  pg <- pg[pg$PGM_SYS_ACRNM == "TX-TCEQ ACR", ]; pg$PGM_SYS_ID <- toupper(trimws(pg$PGM_SYS_ID))
+  cw <- hg_crosswalk(pg, "PGM_SYS_ID", "REGISTRY_ID"); ar <- rd(fx("p3", "tceq_air_review.csv")); rn <- unique(ar[c("rn", "REGISTRY_ID")])
+  st <- hg_link_status(rn$rn, cw, "PGM_SYS_ID", "REGISTRY_ID"); st$stored <- rn$REGISTRY_ID
+  record(st, "tceq_program_links"); record(as.data.frame(table(st$status)), "tceq_program_link_status")
+  expect_true(all(st$status == "Unique")); expect_identical(st$target, st$stored)
+})
+
+test_that("NY registry matching reproduces the research candidate evidence", {
+  fields <- c("REGISTRY_ID", "PRIMARY_NAME", "LOCATION_ADDRESS", "CITY_NAME", "POSTAL_CODE", "LATITUDE83", "LONGITUDE83", "CREATE_DATE", "NAICS_CODES", "PGM_SYS_ACRNMS")
+  lg <- function(v) toupper(v) %in% c("TRUE", "1"); ev <- rd(fx("p3", "candidate_evidence_NY.csv")); im <- rd(fx("p3", "incident_matches_NY.csv"))
+  i <- im[c("incident_id", "workbook_year", "LOCATION_NEAREST_CITY", "LOCATION_ADDRESS", "RESPONSIBLE_COMPANY")]; i$incident_date <- as.Date(im$incident_date)
+  r <- suppressMessages(hg_match_registry(i, unique(ev[fields]), rules))
+  for (k in c("matches1", "matches2", "fuzzy_matches", "name_matches", "company_matches", "historical_matches")) expect_identical(r$incidents[[k]], as.integer(im[[k]]), label = paste("NY", k))
+  mm <- match(paste(ev$incident_id, ev$REGISTRY_ID), paste(r$evidence$incident_id, r$evidence$REGISTRY_ID)); expect_false(anyNA(mm)); expect_equal(nrow(r$evidence), nrow(ev))
+  for (b in paste0("B", 1:6)) expect_identical(r$evidence[[b]][mm], lg(ev[[b]]), label = paste("NY", b))
+})
+
+test_that("B8 address-similarity candidates regenerate from the research FRS state snapshots", {
+  p <- rd(fx("p3", "all_pilot_matches.csv")); n <- rowSums(sapply(c("matches2", "fuzzy_matches", "name_matches"), function(k) as.integer(p[[k]])), na.rm = TRUE); p$status <- hg_match_status(n)
+  b8 <- rd(fx("p3", "b8_all.csv")); out <- list(); got <- list()
+  for (st in sort(unique(p$LOCATION_STATE))) {
+    f <- as.data.frame(readr::read_csv(fx("p3", sprintf("frs_%s_20261104.csv", tolower(st))), col_select = c("REGISTRY_ID", "LOCATION_ADDRESS"), col_types = "cc", progress = FALSE))
+    inc <- p[p$LOCATION_STATE == st & p$status == "Unmatched", c("incident_id", "LOCATION_ADDRESS")]
+    got[[st]] <- suppressMessages(hg_match_b8(inc, f, 0.85)); out[[st]] <- data.frame(state = st, unmatched = nrow(inc), candidates = NROW(got[[st]]))
+  }
+  g <- do.call(rbind, got); record(do.call(rbind, out), "b8_regeneration")
+  ka <- paste(g$incident_id, g$REGISTRY_ID); kb <- paste(b8$incident_id, b8$REGISTRY_ID); expect_setequal(ka, kb)
+  expect_lt(max(abs(g$similarity[match(kb, ka)] - as.numeric(b8$similarity))), 1e-12)
+})
+
+test_that("rater agreement, Wilson intervals and benchmark metrics follow their definitions", {
+  a <- c(rep("M", 21), rep("N", 123), rep("U", 6)); b <- c(rep("M", 27), rep("N", 117), rep("U", 6))
+  g <- hg_rater_agreement(a, b); expect_equal(g$agree, 144); expect_equal(round(g$kappa, 4), 0.8801)
+  expect_true(is.na(hg_rater_agreement(rep("V", 5), rep("V", 5))$kappa))
+  w <- hg_wilson(8, 24); ci <- suppressWarnings(stats::prop.test(8, 24, correct = FALSE)$conf.int); expect_equal(unname(w[2:3]), as.numeric(ci), tolerance = 1e-12)
+  m <- hg_benchmark_metrics(c("Verified match", "Verified match", "Verified nonmatch", "Verified nonmatch", "Unresolved"), c(TRUE, FALSE, TRUE, FALSE, TRUE), c("A", "B", "", "", ""), c("A", NA, "C", NA, NA))
+  expect_equal(unname(attr(m, "confusion")), c(1, 1, 1, 1, 1)); expect_equal(m$estimate[m$metric == "precision"], 0.5); expect_equal(m$estimate[m$metric == "exact_registry_id_among_true_positives"], 1)
+  expect_error(hg_benchmark_metrics("Verified match", NA), "TRUE or FALSE")
+})
+
+test_that("the review audit names the support behind every adjudicated decision", {
+  mk <- function(n) data.frame(case_id = c("C1", "C2", "C3", "C4", "C5"), review_decision = c("Verified match", "Verified nonmatch", "Verified nonmatch", "Verified nonmatch", "Unresolved"),
+    review_registry_id = c("110000000001", "", "", "", ""), review_evidence_url = "u", review_evidence_snapshot_sha256 = c(strrep("a", 64), strrep("b", 64), "", strrep("c", 64), ""), review_notes = n)
+  c0 <- mk(c("[Adjudicated: adopted B] | Strategies: addr+city(1). Matched FRS 1", "[Manual review] Confirmed nonmatch", "Strategies: addr+city(0); name+city(0)", "Strategies: addr+city(3). best score=60", "Insufficient identifying details"))
+  x <- hg_review_audit(c0, mk(c("Strategies: addr+city(1). Matched FRS 1", "x", "y", "z", "Insufficient identifying details")), c0, manual = data.frame(case_id = "C2", manual_decision = ""), archived_sha = strrep("a", 64))
+  expect_equal(x$support, c("adjudicated_by_adopting_one_reviewer", "manual_confirmation_not_recorded", "absence_of_search_results", "candidates_below_search_threshold", "insufficient_identifying_details"))
+  expect_equal(x$evidence_state, c(rep("algorithmic_candidate", 4), "unresolved")); expect_equal(x$evidence_snapshot_archived, c(TRUE, FALSE, FALSE, FALSE, FALSE))
+  expect_true(x$identical_reviewer_notes[1]); expect_true(is.na(x$quarantine_reason[4]))
+})
+
+test_that("TCEQ outcome sets keep facility, storm-text and overlap criteria separate and quarantine contradicted overlap rejections", {
+  cs <- data.frame(incident_id = c("1", "2", "3", "4"), storm_id = c("AL092017", "AL012010", "AL012010", "AL022015"), incident_start_date = c("2017-08-27", "2010-07-01", "2010-07-01", "2015-06-17"),
+                   registry_id = c("R1", "R2", "R3", "R4"), site_address = c("100 MAIN ST", "5 OAK RD", "9 BAY BLVD", "7 PIER RD"), county_agreement = c("True", "True", "False", "True"),
+                   min_reported_site_distance_km = c("0.5", "3", "1", "0.2"), facility_verified = c("Verified", "Verified", "Unresolved", "Verified"), incident_verified = "Verified",
+                   hurricane_attribution_verified = c("Verified", "", "", ""), narrative_storm_keyword_present = c("True", "False", "False", "False"), nrc_overlap_status = "Rejected", registry_created = "2000-01-01")
+  ov <- data.frame(tceq_incident_id = c("1", "2", "2"), nrc_address = c("100 MAIN STREET", "77 OTHER WAY", "5 OAK ROAD"), nrc_date = c("2017-08-27", "2010-07-01", "2010-07-09"))
+  o <- suppressMessages(hg_tceq_outcomes(cs, ov))
+  expect_equal(o$cases$facility_rule_supported, c(TRUE, FALSE, FALSE, TRUE)); expect_equal(o$cases$facility_adjudicated_only, c(FALSE, TRUE, FALSE, FALSE))
+  expect_equal(o$cases$nrc_plausible_address_overlap, c(TRUE, FALSE, FALSE, FALSE)); expect_equal(o$cases$overlap_quarantine, c(TRUE, TRUE, FALSE, FALSE))
+  expect_equal(o$summary$incidents, c(2, 1, 2)); expect_equal(o$datasets$non_harvey_no_overlap_candidate$incident_id, c("3", "4"))
+  t <- hg_temporal_audit(cs, data.frame(storm_id = c("AL092017", "AL012010"), start_date = c("2017-08-17", "2010-06-25"), end_date = c("2017-09-02", "2010-06-30")))
+  expect_equal(t$in_cohort, c(TRUE, TRUE, TRUE, FALSE)); expect_equal(t$after_window, c(FALSE, FALSE, FALSE, FALSE))
+  t2 <- hg_temporal_audit(cs[2, ], data.frame(storm_id = "AL012010", start_date = "2010-06-25", end_date = "2010-06-29")); expect_true(t2$after_window)
+})
+
+test_that("identity resolution counts unique, correct and missed links per threshold and selects on the development split", {
+  cases <- data.frame(incident_id = c("a", "b", "c"), split = "validation")
+  ref <- data.frame(case_id = c("a", "b", "c"), reference_registry_id = c("R1", "R2", "R3"))
+  cand <- data.frame(incident_id = c("a", "b", "b", "c"), REGISTRY_ID = c("R1", "R2", "R9", "R7"), rule = c("B1_B6", "B8", "B8", "B8"), similarity = c(NA, 0.95, 0.88, 0.91))
+  r <- hg_id_resolution(cases, cand, ref, c(0.85, 0.9, 0.96))
+  expect_equal(r$unique, c(2, 3, 1)); expect_equal(r$correct_unique, c(1, 2, 1)); expect_equal(r$ambiguous, c(1, 0, 0)); expect_equal(r$reference_among_candidates, c(2, 2, 1))
+  expect_equal(hg_threshold_select(r), 0.9)
+  f <- data.frame(case_id = "z", split = "test", incident_date = "2008-09-13", physical_location = "1722 Cooper Creek Rd, Denton, TX", nearest_city = "Denton", reported_company = "ACME INC;ACME CO")
+  k <- hg_id_cases(f); expect_equal(k$LOCATION_ADDRESS, "1722 COOPER CREEK RD"); expect_equal(k$RESPONSIBLE_COMPANY, "ACME INC"); expect_equal(k$workbook_year, "2008")
+})
+
+test_that("NRC review consensus reproduces the reported counts and agreement but carries only algorithmic support", {
+  rb <- hg_config("nrc_national_2004_2025")$profile$review_benchmark_2026_12; f <- rb$files; rp <- rb$reported
+  C <- rd(fx("p3a", f$consensus)); A <- rd(fx("p3a", f$reviewer_a)); B <- rd(fx("p3a", f$reviewer_b))
+  expect_equal(nrow(C), rb$cases); expect_equal(as.vector(table(C$state)), rep(rb$per_state, length(rb$states)))
+  tb <- table(C$review_decision); expect_equal(unname(c(tb["Verified match"], tb["Verified nonmatch"], tb["Unresolved"])), c(rp$verified_match, rp$verified_nonmatch, rp$unresolved))
+  g <- hg_rater_agreement(A$review_decision[match(C$case_id, A$case_id)], B$review_decision[match(C$case_id, B$case_id)])
+  expect_equal(g$observed, rp$agreement); expect_equal(round(g$kappa, 4), rp$kappa)
+  expect_equal(sum(C$review_decision == B$review_decision[match(C$case_id, B$case_id)]), 150)
+  au <- hg_review_audit(C, A, B, manual = rd(fx("p3a", f$manual))); record(au, "nrc_review_audit")
+  s <- table(au$support)
+  expect_equal(as.vector(s[c("absence_of_search_results", "manual_confirmation_not_recorded", "candidates_below_search_threshold", "scripted_registry_search_score", "adjudicated_by_adopting_one_reviewer", "insufficient_identifying_details")]), c(60, 48, 9, 21, 6, 6))
+  expect_equal(sum(au$identical_reviewer_notes), 92); expect_true(all(au$registry_id_valid[au$decision == "Verified match"])); expect_equal(sum(!au$evidence_sha_format), 23)
+  expect_false(any(au$evidence_snapshot_archived)); expect_true(all(au$evidence_state %in% c("algorithmic_candidate", "unresolved")))
+})
+
+test_that("existing matching rules agree with the held-out review labels only where those labels are not quarantined", {
+  m <- rd(fx("p3", "all_pilot_matches.csv")); for (k in c("matches1", "matches2", "fuzzy_matches", "name_matches", "company_matches", "historical_matches")) m[[k]] <- as.integer(m[[k]])
+  m$n_candidates <- m$matches2 + m$fuzzy_matches + m$name_matches; b8 <- rd(fx("p3", "b8_all.csv")); b8$similarity <- as.numeric(b8$similarity)
+  fin <- hg_match_final(m, b8, rules$address_similarity_threshold)
+  ev <- do.call(rbind, lapply(c("FL", "LA", "NC", "NJ", "NY", "TX"), function(st) { p <- file.path(FX, "p3", paste0("candidate_evidence_", st, ".csv")); if (file.exists(p)) rd(p)[c("incident_id", "REGISTRY_ID", "B2", "B5", "B6")] }))
+  rb <- hg_config("nrc_national_2004_2025")$profile$review_benchmark_2026_12; C <- rd(fx("p3a", rb$files$consensus))
+  pr <- hg_benchmark_predictions(C, fin, hg_match_candidates(ev, b8, rules$address_similarity_threshold))
+  au <- hg_review_audit(C, rd(fx("p3a", rb$files$reviewer_a)), rd(fx("p3a", rb$files$reviewer_b)), manual = rd(fx("p3a", rb$files$manual)))
+  q <- !au$support %in% c("manual_confirmation_not_recorded", "absence_of_search_results")
+  res <- do.call(rbind, lapply(c("strict", "lenient"), function(r) do.call(rbind, lapply(list(all_resolved = rep(TRUE, nrow(pr)), without_quarantined_nonmatches = q), function(k) {
+    x <- hg_benchmark_metrics(pr$truth[k], pr[[r]][k], pr$truth_registry_id[k], pr$predicted_registry_id[k]); x$rule <- r; x$tp <- attr(x, "confusion")[["tp"]]; x$fp <- attr(x, "confusion")[["fp"]]
+    x$tn <- attr(x, "confusion")[["tn"]]; x$fn <- attr(x, "confusion")[["fn"]]; x }))))
+  res$scope <- rep(rep(c("all_resolved", "without_quarantined_nonmatches"), each = 6), 2); record(res, "nrc_benchmark_metrics"); record(pr, "nrc_benchmark_predictions")
+  cf <- attr(hg_benchmark_metrics(pr$truth, pr$strict), "confusion"); expect_equal(unname(cf), c(8, 16, 101, 19, 6))
+  cf <- attr(hg_benchmark_metrics(pr$truth, pr$lenient), "confusion"); expect_equal(unname(cf), c(25, 34, 83, 2, 6))
+  cf <- attr(hg_benchmark_metrics(pr$truth[q], pr$strict[q]), "confusion"); expect_equal(unname(cf[1:4]), c(8, 1, 8, 19))
+})
+
+test_that("TCEQ review statistics reproduce and the outcome sets are built from supported decisions only", {
+  tr <- hg_config("tx_independent_2004_2024")$profile$tceq_review_2026_12; f <- tr$files; rp <- tr$reported; ru <- tr$outcome_rules
+  C <- rd(fx("p3a", f$consensus)); A <- rd(fx("p3a", f$reviewer_a)); B <- rd(fx("p3a", f$reviewer_b)); O <- rd(fx("p3a", f$overlap))
+  expect_equal(nrow(C), rp$incidents); expect_equal(sum(C$facility_verified == "Verified"), rp$facility_verified)
+  expect_equal(sum(C$hurricane_attribution_verified == "Verified"), rp$hurricane_attribution_verified); expect_equal(sum(C$nrc_overlap_status == "Rejected"), rp$nrc_overlap_rejected)
+  g <- hg_rater_agreement(A$facility_verified[match(C$incident_id, A$incident_id)], B$facility_verified[match(C$incident_id, B$incident_id)]); expect_equal(g$agree, 117); expect_equal(round(g$kappa, 4), 0.8163)
+  expect_identical(C$hurricane_attribution_verified == "Verified", C$narrative_storm_keyword_present == "True")
+  expect_equal(length(unique(O$tceq_incident_id)), 119); expect_equal(nrow(O), 1408); expect_true(all(O$decision == "pending_independent_review"))
+  o <- suppressMessages(hg_tceq_outcomes(C, O, ru$harvey, ru$max_site_km, ru$address_similarity, ru$max_days_apart))
+  record(o$summary, "tceq_outcome_summary"); record(o$intersections, "tceq_outcome_intersections"); record(o$cases, "tceq_outcome_cases"); record(o$links[o$links$plausible, ], "tceq_overlap_plausible_links")
+  expect_equal(o$summary$incidents, c(83, 12, 7)); expect_equal(o$summary$storms, c(16, 7, 5)); expect_equal(sum(o$cases$facility_adjudicated_only), 10)
+  expect_equal(sum(o$cases$nrc_plausible_address_overlap), 48); expect_equal(sum(o$cases$overlap_quarantine), 119)
+  co <- rd(pkg("independent_cohort.csv")); t <- hg_temporal_audit(C, co); record(t, "tceq_temporal_audit")
+  expect_true(all(t$in_cohort)); expect_false(any(t$before_storm | t$after_window | t$registry_after_storm_start | t$registry_date_missing))
+})
+
+test_that("the Texas development benchmark selects a B8 threshold on validation and reports the held-out test split once", {
+  dv <- hg_config("nrc_national_2004_2025")$profile$development_benchmark; fe <- rd(pkg(dv$files$features)); ref <- rd(pkg(dv$files$reference))
+  expect_equal(as.vector(table(fe$split)[c("train", "validation", "test")]), unname(unlist(dv$splits[c("train", "validation", "test")])))
+  expect_length(intersect(ref$reference_registry_id[ref$split == "test"], ref$reference_registry_id[ref$split != "test"]), 0)
+  frs <- suppressMessages(hg_frs_inventory(sn("SRC16_national_single.zip"), "TX"))$data
+  for (k in setdiff(c("REGISTRY_ID", "PRIMARY_NAME", "LOCATION_ADDRESS", "CITY_NAME", "POSTAL_CODE", "LATITUDE83", "LONGITUDE83", "CREATE_DATE", "NAICS_CODES", "PGM_SYS_ACRNMS"), names(frs))) frs[[k]] <- NA_character_
+  cs <- hg_id_cases(fe[fe$split %in% c(dv$selection_split, dv$evaluation_split), ])
+  r <- suppressMessages(hg_match_registry(cs[c("incident_id", "workbook_year", "LOCATION_NEAREST_CITY", "LOCATION_ADDRESS", "RESPONSIBLE_COMPANY", "incident_date")], frs, rules))
+  un <- r$incidents$incident_id[r$incidents$n_candidates == 0]; b8 <- suppressMessages(hg_match_b8(cs[cs$incident_id %in% un, ], frs, dv$threshold_grid[1]))
+  cand <- hg_match_candidates(r$evidence, b8, dv$threshold_grid[1])
+  grid <- seq(dv$threshold_grid[1], dv$threshold_grid[2], dv$threshold_grid[3])
+  val <- hg_id_resolution(cs[cs$split == dv$selection_split, ], cand, ref, grid); t <- hg_threshold_select(val)
+  tst <- hg_id_resolution(cs[cs$split == dv$evaluation_split, ], cand, ref, unique(c(t, dv$legacy_threshold)))
+  record(transform(val, split = dv$selection_split), "id_benchmark_validation"); record(transform(tst, split = dv$evaluation_split, selected = threshold == t), "id_benchmark_test")
+  expect_true(t %in% grid); expect_equal(tst$cases[1], dv$splits$test)
+})
+

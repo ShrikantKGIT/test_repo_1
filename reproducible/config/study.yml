@@ -331,6 +331,26 @@ profiles:
         NY: {Unique: 8, Ambiguous: 9, Unmatched: 8}
         TX: {Unique: 9, Ambiguous: 8, Unmatched: 8}
       label_status: pending human review          # evidence EV01
+    review_benchmark_2026_12:                     # new hash-selected sample, held out: no threshold or rule tuning on these cases (EV21)
+      cases: 150
+      states: [FL, LA, NC, NJ, NY, TX]
+      per_state: 25
+      sample_frame: official NRC reports, HURRICANE cause, FIXED or STORAGE TANK, unique incident after update linkage
+      files: {consensus: nrc_adjudicated_consensus_150.csv, reviewer_a: nrc_blind_reviewer_A_final.csv, reviewer_b: nrc_blind_reviewer_B_final.csv,
+              reviewer_a_reviewed: nrc_blind_reviewer_A_reviewed.csv, reviewer_b_reviewed: nrc_blind_reviewer_B_reviewed.csv, manual: ambiguous_manual_review.csv}
+      reported: {verified_match: 27, verified_nonmatch: 117, unresolved: 6, agreement: 0.96, kappa: 0.8801}
+      registry_id_pattern: "^110[0-9]{9}$"
+      held_out: true
+      label_state: algorithmic_candidate           # scripted registry searches and undocumented manual confirmations; not independent human truth
+      prediction_rules: {strict: unique final status, lenient: any candidate}
+    development_benchmark:                        # Texas cases with concordant provider identifiers; positives only, selected through program links
+      files: {features: texas_id_benchmark_features.csv, reference: texas_id_benchmark_reference_keys.csv}
+      splits: {train: 3770, validation: 697, test: 737}
+      selection_split: validation
+      evaluation_split: test
+      threshold_grid: [0.85, 0.99, 0.01]
+      legacy_threshold: 0.90
+      bias: positive-link selection through TX-TCEQ ACR and RCRAInfo program links; no nonmatch cases
     matching:
       address_similarity_threshold: 0.90          # provisional, selected against EV01 labels; not an optimized value
       threshold_grid: [0.85, 0.99, 0.01]
@@ -375,3 +395,42 @@ profiles:
       positive_exclude_contaminant: OPACITY
       positive_report_type: FINAL
     regression_reference_groups: [nrc_national_processing, facility_storm_association]
+
+  tx_independent_2004_2024:
+    description: Outcome-independent Texas storm cohort, historical input availability and TCEQ outcome audit (confirmatory design)
+    state_abbr: TX
+    state_fips: "48"
+    cohort:
+      basis: every Atlantic HURDAT2 system, any status, with a best-track fix within 200 km of the Texas boundary, 2004-2024
+      states: [TX]
+      years: [2004, 2024]
+      max_distance_km: 200
+      outcome_dependent: false
+      boundary: {source: SRC05, file: cb_2022_us_state_500k.zip, sha256: e9f6d897c8a75ccc98f07db2bf1cfa839e5f587ccf227401fa91e08026794b49}
+      distance: s2 great-circle distance from each fix to the state polygon
+      borderline_km: 1
+      expected: {storms: 32, storm_days: 258, rainfall_dates: 247, tri_years: 16}
+      frozen_reference: independent_cohort.csv      # blocker-resolution package, azimuthal-equidistant distances
+      legacy_cohort: tx_12_storms                    # all 12 legacy storms fall inside this cohort; kept for regression only (EV11)
+    historical:
+      cutoff: storm start (first HURDAT2 fix date)
+      tri_reporting_year_rule: report_year_lag      # storm year minus 1 on or after 07-01, otherwise minus 2
+      tri_cutover: "07-01"
+      census_vintages: [2000, 2010, 2020]
+      population_vintage_rule: latest_before_year
+      frs_rule: registry CREATE_DATE on or before the storm start; creation is not evidence of operation
+      rainfall_window: first to last HURDAT2 fix date, inclusive
+      legacy_rainfall_window: first fix date to last fix date plus one day (12-storm study)
+      availability: retrospective reconstruction from current provider archives; operational availability at storm time not established
+    census:
+      sf1_positions: {sumlev: [9, 11], geocomp: [12, 13], state: [30, 31], county: [32, 34], tract: [56, 61], block: [63, 66], pop100: [293, 301], intptlat: [311, 319], intptlon: [320, 329]}
+      state_totals: {"2000": 20851820, "2010": 25145561, "2020": 29145505}
+      point_method: block representative points, as in the research population step
+    tceq_review_2026_12:                           # independent-review package (EV22, EV23)
+      files: {consensus: tceq_adjudicated_consensus_127.csv, reviewer_a: tceq_blind_review_reviewer_A.csv, reviewer_b: tceq_blind_review_reviewer_B.csv,
+              disagreements: tceq_inter_rater_disagreements.csv, overlap: tceq_nrc_overlap_enriched.csv}
+      reported: {incidents: 127, facility_verified: 93, hurricane_attribution_verified: 12, nrc_overlap_rejected: 127}
+      outcome_rules: {max_site_km: 2, address_similarity: 0.85, max_days_apart: 1, harvey: AL092017}
+      outcome_sets: [facility_linked, storm_text_attributed, non_harvey_no_overlap_candidate]
+      outcome_semantics: reported spill incidents; none is a confirmed hurricane-caused release
+
