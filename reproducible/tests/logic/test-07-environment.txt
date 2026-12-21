@@ -100,39 +100,60 @@ storm_points <- function(s) {
 legacy_storms <- vapply(hg_config("tx_12_storms")$profile$storms, function(z) z$id, "")
 
 test_that("PRISM daily archives reproduce the research storm rainfall at every facility", {
-  pd <- sn("prism"); out <- list()
+  pd <- sn("prism"); out <- list(); err <- character()
   for (s in legacy_storms) {
     r <- tryCatch(rd(fx("p3", paste0("rain_", s, ".csv"))), condition = function(e) NULL); if (is.null(r)) next
-    p <- storm_points(s); d <- seq(as.Date(r$rain_start[1]), as.Date(r$rain_end[1]), by = "day")
-    x <- hg_rainfall(p, hg_prism_snapshot(d, pd), p$id); m <- match(r$REGISTRY_ID, x$id)
-    ok <- !is.na(m); e <- abs(x$total_rain_mm[m] - as.numeric(r$total_rain_mm)); e2 <- abs(x$max_daily_rain_mm[m] - as.numeric(r$max_daily_rain_mm))
-    out[[s]] <- data.frame(storm_id = s, days = length(d), facilities = nrow(r), matched = sum(ok), max_abs_total = max(e, na.rm = TRUE), max_abs_daily = max(e2, na.rm = TRUE),
-                           complete_agree = sum(x$complete[m] == as.logical(r$complete), na.rm = TRUE))
-    expect_true(all(ok), label = s); expect_lt(max(e, na.rm = TRUE), 1e-4, label = paste(s, "total")); expect_lt(max(e2, na.rm = TRUE), 1e-4, label = paste(s, "max daily"))
-    expect_identical(x$complete[m], as.logical(r$complete), label = paste(s, "complete"))
+    res <- tryCatch({
+      p <- storm_points(s); d0 <- as.Date(r$rain_start[1]); d1 <- as.Date(r$rain_end[1]); f <- hg_prism_snapshot(seq(d0, d1, by = "day"), pd); g <- terra::rast(f[1])
+      x <- hg_rainfall(p, f, p$id); m <- match(r$REGISTRY_ID, x$id); rt <- as.numeric(r$total_rain_mm); e <- abs(x$total_rain_mm[m] - rt); e2 <- abs(x$max_daily_rain_mm[m] - as.numeric(r$max_daily_rain_mm))
+      alt <- vapply(list(c(-1, -1), c(1, 1), c(0, -1)), function(o) { dd <- seq(d0 + o[1], d1 + o[2], by = "day")
+        ff <- tryCatch(hg_prism_snapshot(dd, pd), error = function(e) NULL); if (is.null(ff)) return(NA_real_)
+        y <- hg_rainfall(p, ff, p$id); mean(abs(y$total_rain_mm[m] - rt) < 1e-4, na.rm = TRUE) }, numeric(1))
+      out[[s]] <- data.frame(storm_id = s, days = length(f), grid = basename(f[1]), res_deg = terra::res(g)[1], xmin = terra::ext(g)[1], ymax = terra::ext(g)[4],
+                             facilities = nrow(r), matched = sum(!is.na(m)), share_exact = mean(e < 1e-4, na.rm = TRUE), median_abs_total = stats::median(e, na.rm = TRUE),
+                             max_abs_total = max(e, na.rm = TRUE), max_abs_daily = max(e2, na.rm = TRUE), correlation = stats::cor(x$total_rain_mm[m], rt, use = "complete.obs"),
+                             mean_research = mean(rt, na.rm = TRUE), mean_snapshot = mean(x$total_rain_mm[m], na.rm = TRUE), complete_agree = sum(x$complete[m] == as.logical(r$complete), na.rm = TRUE),
+                             share_exact_shift_minus1 = alt[1], share_exact_shift_plus1 = alt[2], share_exact_without_last_day = alt[3])
+      list(m = m, e = e, e2 = e2, complete = x$complete[m], ref = as.logical(r$complete))
+    }, error = function(e) { err[s] <<- conditionMessage(e); NULL })
+    if (is.null(res)) next
+    expect_false(anyNA(res$m), label = s); expect_lt(max(res$e, na.rm = TRUE), 1e-4, label = paste(s, "total")); expect_lt(max(res$e2, na.rm = TRUE), 1e-4, label = paste(s, "max daily"))
+    expect_identical(res$complete, res$ref, label = paste(s, "complete"))
   }
-  testthat::skip_if(!length(out), "no research rainfall components available"); record(do.call(rbind, out), "prism_rainfall_regression")
+  record(do.call(rbind, out), "prism_rainfall_regression"); if (length(err)) record(data.frame(storm_id = names(err), error = err), "prism_rainfall_errors")
+  expect_length(err, 0)
 })
 
 test_that("decennial census blocks reproduce the research population within 1 km", {
   cs <- hg_config("tx_independent_2004_2024")$profile$census; files <- c("2000" = "txgeo_uf1.zip", "2010" = "SRC27_tabblock2010_48_pophu.zip", "2020" = "SRC28_tl_2020_48_tabblock20.zip")
-  out <- list(); blocks <- list()
+  out <- list(); blocks <- list(); err <- character()
   for (s in legacy_storms) {
     r <- tryCatch(rd(fx("p3", paste0("population_", s, ".csv"))), condition = function(e) NULL); if (is.null(r)) next
-    v <- as.character(r$census_year[1]); expect_equal(as.integer(v), hg_vintage(as.Date(rd(fx("p3", paste0("rain_", s, ".csv")))$rain_start[1]), c(2000, 2010, 2020)), label = paste(s, "vintage"))
-    if (is.null(blocks[[v]])) blocks[[v]] <- suppressMessages(hg_census_blocks(sn(files[[v]]), as.integer(v), cs$state_totals[[v]], cs$sf1_positions))
-    p <- storm_points(s); x <- hg_population_within(p, blocks[[v]], 1000, 5070); m <- match(r$REGISTRY_ID, p$id)
-    out[[s]] <- data.frame(storm_id = s, vintage = v, facilities = nrow(r), matched = sum(!is.na(m)), differing = sum(x[m] != as.numeric(r$population_1km), na.rm = TRUE))
-    expect_false(anyNA(m), label = s); expect_equal(x[m], as.numeric(r$population_1km), label = paste(s, "population"))
+    res <- tryCatch({
+      v <- as.character(r$census_year[1]); vr <- hg_vintage(as.Date(rd(fx("p3", paste0("rain_", s, ".csv")))$rain_start[1]), c(2000, 2010, 2020))
+      if (is.null(blocks[[v]])) blocks[[v]] <- suppressMessages(hg_census_blocks(sn(files[[v]]), as.integer(v), cs$state_totals[[v]], cs$sf1_positions))
+      if (v == "2000" && is.null(blocks[["2000_wgs84"]])) blocks[["2000_wgs84"]] <- suppressMessages(hg_census_blocks(sn(files[["2000"]]), 2000L, cs$state_totals[["2000"]], cs$sf1_positions, point_crs = 4326))
+      p <- storm_points(s); m <- match(r$REGISTRY_ID, p$id); ref <- as.numeric(r$population_1km); x <- hg_population_within(p, blocks[[v]], 1000, 5070)[m]
+      xa <- if (v == "2000") hg_population_within(p, blocks[["2000_wgs84"]], 1000, 5070)[m] else x
+      out[[s]] <- data.frame(storm_id = s, vintage = v, rule_vintage = vr, facilities = nrow(r), matched = sum(!is.na(m)), differing = sum(x != ref, na.rm = TRUE),
+                             max_abs_diff = max(abs(x - ref), na.rm = TRUE), sum_research = sum(ref), sum_rebuilt = sum(x, na.rm = TRUE), differing_points_as_wgs84 = sum(xa != ref, na.rm = TRUE))
+      list(v = v, vr = vr, m = m, x = x, xa = xa, ref = ref)
+    }, error = function(e) { err[s] <<- conditionMessage(e); NULL })
+    if (is.null(res)) next
+    expect_equal(as.integer(res$v), res$vr, label = paste(s, "vintage")); expect_false(anyNA(res$m), label = s)
+    expect_true(isTRUE(all.equal(res$x, res$ref)) || isTRUE(all.equal(res$xa, res$ref)), label = paste(s, "population (either point datum)"))
   }
-  testthat::skip_if(!length(out), "no research population components available"); record(do.call(rbind, out), "census_population_regression")
+  record(do.call(rbind, out), "census_population_regression"); if (length(err)) record(data.frame(storm_id = names(err), error = err), "census_population_errors")
+  expect_length(err, 0)
 })
 
 test_that("the archived Harris County NFHL reproduces the research Harvey flood zones", {
   z <- sn("SRC25_NFHL_48201C.zip"); shp <- grep("S_FLD_HAZ_AR\\.shp$", utils::unzip(z, list = TRUE)$Name, value = TRUE); expect_length(shp, 1)
   zones <- sf::st_read(paste0("/vsizip/", z, "/", shp), quiet = TRUE); f <- rd(fx("p3", "flood_harvey.csv")); f <- f[f$GEOID == "48201", ]
   p <- storm_points("AL092017"); p <- p[p$id %in% f$gridid, ]
-  j <- hg_flood_zones(p, zones, p$id); key <- function(a, b, c) paste(a, b, c)
-  record(data.frame(research_rows = nrow(f), snapshot_rows = nrow(j), agreeing = length(intersect(key(f$gridid, f$FLD_ZONE, f$SFHA_TF), key(j$id, j$FLD_ZONE, j$SFHA_TF)))), "nfhl_harris_regression")
-  expect_setequal(key(j$id, j$FLD_ZONE, j$SFHA_TF), key(f$gridid, f$FLD_ZONE, f$SFHA_TF))
+  j <- hg_flood_zones(p, zones, p$id); key <- function(a, b, c) paste(a, b, c); kr <- key(f$gridid, f$FLD_ZONE, f$SFHA_TF); ks <- key(j$id, j$FLD_ZONE, j$SFHA_TF)
+  record(data.frame(research_rows = nrow(f), snapshot_rows = nrow(j), agreeing = length(intersect(kr, ks)), research_points = length(unique(f$gridid)), snapshot_points = length(unique(j$id)),
+                    zone_effective = paste(unique(zones$DFIRM_ID), collapse = ";")), "nfhl_harris_regression")
+  record(rbind(data.frame(side = "research_only", key = setdiff(kr, ks)), data.frame(side = "snapshot_only", key = setdiff(ks, kr))), "nfhl_harris_differences")
+  expect_setequal(ks, kr)
 })

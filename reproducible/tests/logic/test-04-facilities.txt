@@ -173,17 +173,33 @@ test_that("MRDS intake from the archive reproduces the research North Carolina r
   extra <- setdiff(m$data$dep_id, fips$dep_id); record(data.frame(dep_id = extra), "mrds_spatial_not_in_research_table")
 })
 
-test_that("historical TRI reporters from the EPA archives are compared with the research Texas tables", {
-  yrs <- c(2003L, 2004L, 2006L, 2007L, 2016L, 2018L, 2019L, 2020L, 2022L)
-  recs <- do.call(rbind, lapply(yrs, function(y) suppressMessages(hg_tri_history_records(sn("tri", sprintf("us_%d_1.zip", y)), y, "TX"))))
-  h <- suppressMessages(hg_tri_history(recs, yrs)); record(h$audit, "tri_history_audit")
-  cmp <- do.call(rbind, lapply(yrs, function(y) {
-    ref <- unique(rd(fx("drive", sprintf("tri_tx_%d_v2.csv", y)))$REGISTRY_ID); got <- h$data$REGISTRY_ID[h$data$tri_year == y]
-    data.frame(tri_year = y, research = length(ref), archive = length(got), both = length(intersect(ref, got)), research_only = length(setdiff(ref, got)), archive_only = length(setdiff(got, ref)))
+tri_years <- c(2003L, 2004L, 2006L, 2007L, 2016L, 2018L, 2019L, 2020L, 2022L)
+tri_compare <- function(h, yrs) do.call(rbind, lapply(yrs, function(y) {
+  ref <- unique(rd(fx("drive", sprintf("tri_tx_%d_v2.csv", y)))$REGISTRY_ID); got <- h$data$REGISTRY_ID[h$data$tri_year == y]
+  data.frame(tri_year = y, research = length(ref), rebuilt = length(got), both = length(intersect(ref, got)), research_only = length(setdiff(ref, got)), rebuilt_only = length(setdiff(got, ref)))
+}))
+
+test_that("the EDGI Zenodo TRI copies used by the research reproduce the research Texas tables exactly", {
+  s <- rd(file.path(Sys.getenv("HG_ROOT"), "manifests", "source_snapshots.csv")); s <- s[s$source_id == "SRC02", ]
+  z <- vapply(tri_years, function(y) sn("zenodo", sprintf("US_%d.zip", y)), "")
+  expect_equal(unname(hg_md5(z)), s$md5[match(basename(z), s$file_name)])
+  recs <- do.call(rbind, lapply(seq_along(tri_years), function(i) suppressMessages(hg_tri_history_records(z[i], tri_years[i], "TX"))))
+  h <- suppressMessages(hg_tri_history(recs, tri_years)); cmp <- tri_compare(h, tri_years); record(cmp, "tri_zenodo_comparison"); record(h$audit, "tri_zenodo_audit")
+  a <- rd(fx("drive", "tri_recovery_audit.csv"))
+  for (k in c("original_facilities", "missing_records", "recovered_records", "unresolved_records", "unresolved_trifids", "final_facilities")) expect_equal(h$audit[[k]], as.integer(a[[k]]), label = k)
+  expect_equal(cmp$research_only + cmp$rebuilt_only, rep(0L, length(tri_years)))
+})
+
+test_that("current EPA TRI archives replace the EDGI copies; their differences from the research tables are recorded", {
+  recs <- do.call(rbind, lapply(tri_years, function(y) suppressMessages(hg_tri_history_records(sn("tri", sprintf("us_%d_1.zip", y)), y, "TX"))))
+  h <- suppressMessages(hg_tri_history(recs, tri_years)); cmp <- tri_compare(h, tri_years); record(h$audit, "tri_epa_audit")
+  why <- do.call(rbind, lapply(tri_years, function(y) {
+    miss <- setdiff(unique(rd(fx("drive", sprintf("tri_tx_%d_v2.csv", y)))$REGISTRY_ID), h$data$REGISTRY_ID[h$data$tri_year == y]); if (!length(miss)) return(NULL)
+    txt <- readLines(hg_extract(sn("tri", sprintf("us_%d_1.zip", y)), "US_1A_[0-9]{4}\\.txt$"), encoding = "latin1", warn = FALSE)
+    data.frame(tri_year = y, REGISTRY_ID = miss, in_archive_text = vapply(miss, function(i) any(grepl(i, txt, fixed = TRUE)), logical(1)))
   }))
-  record(cmp, "tri_history_comparison")
-  expect_true(all(cmp$archive > 0)); expect_true(all(h$audit$final_facilities >= h$audit$original_facilities))
-  expect_equal(cmp$research_only + cmp$archive_only, rep(0L, length(yrs)), info = "TRI archives are current EPA revisions; any difference is a replacement effect, recorded in tri_history_comparison")
+  record(cmp, "tri_epa_comparison"); record(why, "tri_epa_research_only_ids")
+  expect_equal(nrow(cmp), length(tri_years)); expect_true(all(cmp$rebuilt > 0)); expect_true(all(h$audit$final_facilities >= h$audit$original_facilities))
 })
 
 test_that("cohort TRI years are all present in the archive set", {

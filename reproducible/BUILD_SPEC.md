@@ -268,3 +268,5 @@ Rules carried into later phases:
 5. Research copies and provider snapshots are kept apart: `manifests/source_lineage.csv` says which inputs are exact reproductions and which are replacements.
 
 Snapshot and large-file regressions run in Colab through `HazardGraph_Phase3A_Colab_verification.ipynb`, which reads `tests/logic/fixtures_phase3a.csv`, reassembles split archives, extracts package members and writes comparison tables. Locally (R 4.3.3): 126 tests, 895 expectations, 0 failures, 29 skipped (6 blocked, 3 needing the local mock service, 20 needing snapshots or large research files).
+
+First Colab run of the Phase 3A test logic (R 4.6.2, 2026-12-21): 126 tests, 115 pass, 4 fail, 7 skipped. TIGER, MRDS, all NRC workbooks, the official HURDAT2 release, the FRS comparison, the seven remaining Texas storms, NY, B8, the TCEQ program links and the development benchmark pass. TRI from current EPA archives, PRISM rainfall, census population and the Harris NFHL do not reproduce the research values; the TRI test now also restores the EDGI Zenodo copies the research used, and the environment tests record diagnostics for the rerun.

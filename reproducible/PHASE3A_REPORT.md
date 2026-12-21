@@ -1,15 +1,15 @@
 # Phase 3A report: scientific verification and remaining blockers
 
-Date: 2026-12-20. Scope: source provenance, the NRC and TCEQ review packages, the outcome-independent Texas cohort, historical validity and the regressions that were blocked in Phases 2 and 3. Every number below was produced by the functions named next to it, from the inputs listed in `config/sources.csv` and `manifests/source_snapshots.csv`. Check-level records are in `manifests/phase3a_verification.csv`; blocker states are in `manifests/scientific_blocker_status.csv`.
+Date: 2026-12-20, updated 2026-12-21 with the first Colab run. Scope: source provenance, the NRC and TCEQ review packages, the outcome-independent Texas cohort, historical validity and the regressions that were blocked in Phases 2 and 3. Every number below was produced by the functions named next to it, from the inputs listed in `config/sources.csv` and `manifests/source_snapshots.csv`. Check-level records are in `manifests/phase3a_verification.csv`; blocker states are in `manifests/scientific_blocker_status.csv`.
 
 ## Status in one table
 
 | State | Blockers | Meaning |
 | --- | --- | --- |
-| PASS | 10 | verified with evidence in this phase |
-| FAIL | 2 | a reported result is contradicted (TCEQ-NRC overlap rejections) or a requirement cannot be met with the data (confirmatory validation power) |
+| PASS | 16 | verified with evidence in this phase |
+| FAIL | 5 | a reported result is contradicted (TCEQ-NRC overlap rejections), a requirement cannot be met with the data (confirmatory validation power), or an archived source does not reproduce the research values (PRISM rainfall, census population, Harris NFHL) |
 | QUARANTINED | 9 | data or labels kept, marked, and excluded from any claim that needs them verified |
-| BLOCKED | 9 | waiting on the Phase 3A Colab run (8) or on information that does not exist (operational availability) |
+| BLOCKED | 3 | TRI exact regression and the diagnostic rerun (Colab), operational availability (no information exists) |
 
 ## 1. Source provenance
 
@@ -20,16 +20,17 @@ Date: 2026-12-20. Scope: source provenance, the NRC and TCEQ review packages, th
 | Relation | Files | Examples |
 | --- | --- | --- |
 | exact reproduction | 23 | Texas state boundary (SRC05); all 22 NRC workbooks CY04-CY25 (SRC15) |
-| replacement | 29 | official HURDAT2 2025 release (SRC07); EPA national FRS file (SRC16); TCEQ spills export (SRC18) |
-| replacement, research hash never recorded | 17 | nine TRI archives (SRC02) and other unhashed research copies |
+| replacement | 29 | EDGI Zenodo TRI copies replaced by current EPA files (SRC02); official HURDAT2 2025 release (SRC07) |
+| replacement, research hash never recorded | 17 | NC layer downloads (SRC08-SRC14), research FRS national copy (SRC16), TCEQ export (SRC18), wind-model source (SRC29) |
 | same size, different bytes | 1 | Mecklenburg CDL raster (SRC03) |
-| same size, research hash pending | 1 | MRDS archive (SRC06) |
+| same size, research hash pending | 1 | MRDS archive (SRC06); the Colab run found it identical |
 | no provider snapshot | 6 | project records (StickNet transcription, review files) |
 | new provider snapshot | 31 | PRISM dates, Census 2000-2020 products, FRS Texas file, NFHL Harris County |
 
 Findings:
 
-- **MRDS.** The manually downloaded `mrds-csv.zip` (25,791,223 bytes, sha256 `31be4baa…`) is byte-identical to the Penn State institutional mirror (Last-Modified 2022-08-23). The research copy has the same size; its hash and the intake regression run in Colab. The URL and access time of the manual download are not recorded.
+- **MRDS.** The manually downloaded `mrds-csv.zip` (25,791,223 bytes, sha256 `31be4baa…`), the research copy and the Penn State institutional mirror (Last-Modified 2022-08-23) are byte-identical, and the MRDS intake reproduces every research record under TIGER/Line counties (Colab). The URL and access time of the manual download are not recorded.
+- **TRI.** The research TRI files are the EDGI archive of EPA TRI Basic Plus data (Zenodo record 14649149, published 2025-01-15, CC0); their md5 values match the record. The snapshot folder holds current EPA files instead, and those do not reproduce the research tables (section 5).
 - **HURDAT2.** The research copy differs from the official 2025 release at file level (7,082,381 against 7,071,568 bytes). The 993 fixes of the 32 cohort storms are identical in both. The Colab run lists the storms whose tracks differ.
 - **FRS.** The research national copy has no recorded origin or checksum. The EPA national snapshot replaces it, so research outputs built on the old copy are regression references only.
 - **Bibliography.** `hg_bibliography` merged the provider records and method references into 60 entries with unique keys and roles (`manifests/bibliography.csv`, `.bib`).
@@ -97,15 +98,29 @@ Statistical adequacy (SB20, FAIL): the facility-linked set has 83 incidents, but
 
 ## 5. Runtime verification
 
-The Phase 3 run in Colab (R 4.6.2, restored research archive) passed 101 tests, 772 expectations, with 0 failures. Phase 3A tests run locally on R 4.3.3: 126 tests, 895 expectations, 0 failures, 29 skipped (6 blocked, 3 needing the local mock service, 20 needing snapshots or large research files).
+First Phase 3A Colab run (R 4.6.2, commit `4e0f43e`, 2026-12-21 04:12-05:00 UTC): 126 tests, 115 pass, 4 fail, 7 skipped (the 6 blocked items and StickNet). The session disconnected before the upload cell, so the result files and comparison tables were lost; the outcomes below come from the console record.
 
-The 20 skipped regressions are written and listed as `PENDING_COLAB` in `manifests/phase3a_verification.csv`: TIGER/Line counties (EV10), MRDS identity and intake, all 22 NRC workbooks and the 3,075-incident national table, TRI history, FRS national comparison, the official HURDAT2 release, PRISM rainfall for 12 storms, 2000/2010/2020 population, Harris NFHL, the seven remaining Texas storms, NY B1-B6, B8 regeneration, TCEQ program links and the Texas development benchmark.
+Passed in Colab:
 
-To run them:
+- every downloaded snapshot and package member matched the reconciled checksums;
+- TIGER/Line counties remove the twelve documented boundary differences (EV10), and the two MRDS records are the only boundary-product differences;
+- MRDS identity and intake;
+- all 22 NRC workbooks and the 3,075-incident national table;
+- the official HURDAT2 release selects the same cohort with identical fixes;
+- the EPA national FRS snapshot retains more than 90% of the research identifiers in every state;
+- wind, integration and QC for the seven Texas storms that Phase 3 could not check, so all 12 legacy storms now reproduce from their research components;
+- NY B1-B6 evidence, B8 regeneration, TX-TCEQ ACR program links and the Texas development benchmark (its selected threshold and test metrics were in the lost files).
 
-1. Open `HazardGraph_rebuild_runs/HazardGraph_Phase3A_Colab_verification.ipynb` in Colab and switch the runtime to R.
-2. Run every cell. Sign in as shrikant.p.khaire@gmail.com and tick the Drive access box on the consent page.
-3. The notebook downloads about 5 GB under `/content` and checks every input against `tests/logic/fixtures_phase3a.csv`. It runs the test logic, then uploads `test_results.csv`, `phase3a_input_check.csv`, `run_log.txt`, `session_info.txt` and the `comparisons/` tables to `HazardGraph_rebuild_runs/phase3a_<time>/`. It writes nothing else to Drive.
+Failed in Colab:
+
+| Test | Finding | Next step |
+| --- | --- | --- |
+| TRI from current EPA archives | the research tables hold more facilities in every year (research-only 105, 105, 108, 103, 145, 182, 196, 201, 457 for 2003-2022; none the other way) | the research used EDGI Zenodo copies; the rerun downloads them, checks their md5 and runs the exact regression, and lists which missing identifiers appear in the EPA text |
+| PRISM rainfall | storm totals differ by up to 9.7 (AL092004), 39.0 (AL182005), 11.2 (AL092007), 16.2 (AL072008) and 50.6 mm (AL092008), with similar daily maxima; the extraction code matches the research line for line, so the grids differ | the rerun records the grid product, resolution, agreement share, correlation and one-day window shifts; the research grids were not archived |
+| Census population within 1 km | failed; per-storm values lost | the rerun records differences per storm and tries the research's WGS 84 label for the 2000 internal points (the module reads them as NAD83) |
+| Harris County NFHL | failed; rows lost | the rerun records the differing rows and the DFIRM identifiers of the archived layer |
+
+The rerun notebook `HazardGraph_rebuild_runs/HazardGraph_Phase3A_Colab_verification_v2.ipynb` runs test-00, 01, 03, 04, 06, 07 and 10 by default, skips the inputs only test-05 needs, prints every failure, and uploads results after each test file. To run it, open it in Colab with the R runtime, run every cell, sign in as shrikant.p.khaire@gmail.com and tick the Drive access box, and keep the tab in the foreground. Results go to `HazardGraph_rebuild_runs/phase3a_<time>/`.
 
 ## 6. Remaining blockers
 
@@ -117,10 +132,11 @@ To run them:
 | TCEQ facility links and storm attribution (SB13, SB14) | QUARANTINED | review against TCEQ investigation records |
 | Research FRS copy (SB07) | QUARANTINED | rebuild grids and registries from the EPA snapshots |
 | StickNet, trauma rule (SB26, SB27) | QUARANTINED | unchanged |
-| MRDS, NRC workbooks, TRI, TIGER, environment inputs, NY and B8, TCEQ program links (SB04-SB06, SB21-SB24) | BLOCKED | Phase 3A Colab run |
-| Phase 3A runtime verification (SB29) | BLOCKED | Phase 3A Colab run |
+| PRISM rainfall, census population, Harris NFHL (SB22, SB31, SB32) | FAIL | diagnostic rerun; then either a code fix or a documented source replacement |
+| TRI exact regression (SB06) | BLOCKED | Zenodo regression in the rerun |
+| Phase 3A runtime records (SB29) | BLOCKED | rerun with per-file uploads |
 | Operational availability (SB19) | BLOCKED | none possible; label results retrospective |
 
 ## 7. Phase 4 readiness
 
-Phase 4 is not ready to start. It needs the Phase 3A Colab run first: the historical, scoring and certification modules take the TRI, population, rainfall and wind components whose regressions are still pending (SB05, SB06, SB21, SB22). After a clean run, Phase 4 can build the methods on the 32-storm cohort under the historical cutoffs, labelled as a retrospective reconstruction. Any validation claim must stay descriptive until the overlap rejections are reviewed and the outcome and facility labels are verified independently.
+Phase 4 is not ready to start. The historical, scoring and certification modules take the rainfall, population, TRI and flood components, and three of those do not yet reproduce from the archived sources (SB22, SB31, SB32), with TRI waiting on the Zenodo regression (SB06). Wind and integration reproduce for all 12 legacy storms. Once the rerun explains each failure, and each source is either reproduced or recorded as a replacement whose effect is measured, Phase 4 can build the methods on the 32-storm cohort under the historical cutoffs, labelled as a retrospective reconstruction. Any validation claim must stay descriptive until the overlap rejections are reviewed and the outcome and facility labels are verified independently.

@@ -31,7 +31,7 @@ hg_vintage <- function(event_date, vintages = NULL, rule = c("latest_before_year
 }
 
 # Census block population points for one vintage; state totals are checked against the published total
-hg_census_blocks <- function(path, vintage, state_total = NULL, sf1_positions = NULL, crs = 5070) {
+hg_census_blocks <- function(path, vintage, state_total = NULL, sf1_positions = NULL, crs = 5070, point_crs = 4269) {
   if (vintage == 2000) {
     p <- sf1_positions
     src <- hg_extract(path, "geo")
@@ -42,7 +42,7 @@ hg_census_blocks <- function(path, vintage, state_total = NULL, sf1_positions = 
     co <- function(v) { v <- as.numeric(v); ifelse(abs(v) > 180, v / 1e6, v) }
     b <- data.frame(GEOID = paste0(cut(x, "state"), cut(x, "county"), cut(x, "tract"), cut(x, "block")), population = as.numeric(cut(x, "pop100")),
                     lat = co(cut(x, "intptlat")), lon = co(cut(x, "intptlon")), stringsAsFactors = FALSE)
-    pts <- sf::st_as_sf(b, coords = c("lon", "lat"), crs = 4269); method <- "SF1 internal point"
+    pts <- sf::st_as_sf(b, coords = c("lon", "lat"), crs = point_crs); method <- "SF1 internal point"
   } else if (vintage == 2010) {
     b <- sf::st_read(paste0("/vsizip/", path), quiet = TRUE)
     if (!all(c("POP10", "BLOCKID10") %in% names(b))) stop("2010 block file lacks POP10 or BLOCKID10")
