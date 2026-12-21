@@ -22,6 +22,8 @@ This folder holds the parameter-driven R `targets` rebuild of the HazardGraph re
 | `manifests/phase3_verification.csv` | Phase 3 tests, inputs, expected and observed values, outcomes and verification category |
 | `manifests/phase3a_verification.csv` | Phase 3A checks with method, expected and observed values and outcome |
 | `manifests/phase4_verification.csv` | Phase 4 checks for historical evidence and scoring |
+| `tables/phase4/` | Phase 4 paper tables: cohort storms, comparator overlap, weighting sensitivity, original-versus-corrected comparison and audits (aggregates only) |
+| `PHASE4_REPORT.md` | Phase 4 results, regression differences and remaining blockers |
 | `manifests/scientific_blocker_status.csv` | Every scientific blocker as PASS, FAIL, QUARANTINED, PROVISIONAL, PENDING or BLOCKED, with evidence |
 | `manifests/supportable_claims.csv` | Scientific claims as supportable, not supportable or pending on verified evidence, with the records behind each |
 | `manifests/human_verification_summary.csv` | Decisions that need independent human verification, by task, priority and reason (case-level list kept private, EV28) |

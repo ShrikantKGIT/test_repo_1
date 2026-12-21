@@ -29,5 +29,5 @@ SC27,"Literature statements on reported Katrina releases (Santella et al. 2010),
 SC28,"Rainfall, population and flood-zone regressions reproduce without any live online service",SUPPORTABLE,P3A50; P3A59; SB35,,Colab run phase3a_pinned_20261221T160754Z with the grid service off
 SC29,The rolling historical options and the historical bounds of the 12-storm study regenerate from the research inputs,SUPPORTABLE,P4-01; P4-02,SB40,regression set only; links are algorithmic candidates
 SC30,"The 12-storm exposure denominators, scores, priorities and Harvey rankings reproduce the research tables",PENDING,,,"Colab run (P4-06, P4-07)"
-SC31,Corrected priorities for the 32-storm cohort are retrospective reconstructions from provider snapshots under the historical cutoffs,PENDING,,SB38; SB40,Colab run (P4-08); not a prospective prediction and not an empirical validation
+SC31,Corrected priorities for the 32-storm cohort are retrospective reconstructions from provider snapshots under the historical cutoffs,SUPPORTABLE,SB38; P4-08; P4-09,SB38; SB40,retrospective reconstruction from current provider archives; not a prospective prediction and not an empirical validation; L rests on candidate links (SB40)
 SC32,Historical scores measure verified prior releases at each facility,NOT_SUPPORTABLE,,SB40; SB14,L rests on candidate links and attributions of reported incidents

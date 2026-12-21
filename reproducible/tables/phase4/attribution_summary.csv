@@ -1,0 +1,7 @@
+method,status,Freq
+ExplicitName,algorithmic_candidate,440
+Spatial200,algorithmic_candidate,14
+StateProximity200,algorithmic_candidate,72
+ExplicitName,ambiguous,0
+Spatial200,ambiguous,2
+StateProximity200,ambiguous,100

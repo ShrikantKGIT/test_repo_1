@@ -68,11 +68,21 @@ test_that("the 12-storm scores, bounds and priorities reproduce the research tab
   expect_true(all(d < 1e-12))
   pa <- rd(rf("processed__historical_evidence__priority_audit.csv")); a <- hg_priority_audit(p); m <- match(pa$target_storm, a$target_storm)
   expect_equal(a$historical_signal[m], as.integer(pa$historical_signal)); expect_equal(a$uncertain_facilities[m], as.integer(pa$uncertain_facilities))
-  h <- rd(rf("processed__historical_evidence__harvey_final_evidence.csv")); x <- p[p$target_storm == "AL092017", ]
-  b <- hg_baselines(x, hg_environment_score(env[env$storm_id == "AL092017", ], "release")); m <- match(h$REGISTRY_ID, b$REGISTRY_ID); expect_false(anyNA(m))
-  cmp <- data.frame(method = c("hazardgraph", "environmental", "release_environmental", "release_hazardgraph", "industrial"), research = c("hazard_rank", "environmental_rank", "release_rank", "release_history_rank", "industrial_rank"))
-  cmp$differing <- vapply(seq_len(nrow(cmp)), function(i) sum(b[[cmp$method[i]]][m] != as.integer(h[[cmp$research[i]]])), 0); record(cmp, "harvey_rank_regression")
-  expect_true(all(cmp$differing == 0)); record(data.frame(repairs = hg_rank_exact(x$REGISTRY_ID, x$E_num, x$E_den, hg_frac_parse(x$L_nom_exact)$num, hg_frac_parse(x$L_nom_exact)$den, details = TRUE)$repairs), "harvey_exact_rank_repairs")
+  h <- rd(rf("processed__historical_evidence__harvey_final_evidence.csv")); x <- p[p$target_storm == "AL092017", ]; rx <- ref[ref$target_storm == "AL092017", ]
+  b <- hg_baselines(x, hg_environment_score(env[env$storm_id == "AL092017", ], "release")); g <- function(v) as.numeric(rx[[v]]); rel <- (g("W") + g("R") + g("C")) / 3
+  sd <- data.frame(hazardgraph = g("E") + g("L_nom"), environmental = g("E"), release_environmental = rel, release_hazardgraph = rel + g("L_nom"))   # research doubles
+  cmp <- data.frame(method = names(sd), research = c("hazard_rank", "environmental_rank", "release_rank", "release_history_rank"))
+  m <- match(h$REGISTRY_ID, rx$REGISTRY_ID); k <- match(rx$REGISTRY_ID, b$REGISTRY_ID); expect_false(anyNA(m)); expect_false(anyNA(k))
+  for (i in seq_len(nrow(cmp))) {
+    d <- hg_rank(sd[[cmp$method[i]]], rx$REGISTRY_ID); e <- b[[cmp$method[i]]][k]
+    cmp$replicated_differing[i] <- sum(d[m] != as.integer(h[[cmp$research[i]]])); cmp$exact_differing_listed[i] <- sum(e[m] != as.integer(h[[cmp$research[i]]]))
+    moved <- which(d != e); cmp$exact_differing_storm[i] <- length(moved)
+    cmp$max_inverted_gap[i] <- if (length(moved)) max(vapply(moved, function(j) { inv <- sign(e[j] - e) != sign(d[j] - d); if (any(inv)) max(abs(sd[[cmp$method[i]]][j] - sd[[cmp$method[i]]][inv])) else 0 }, 0)) else 0
+  }
+  record(cmp, "harvey_rank_regression")
+  expect_true(all(cmp$replicated_differing == 0))   # the research ranks follow from the research doubles with identifier tie-breaks
+  expect_true(all(cmp$max_inverted_gap < 1e-12))     # exact ranking changes only floating-point ties
+  expect_equal(b$industrial[k][m], as.integer(h$industrial_rank))
 })
 
 test_that("cohort scoring recomputes contributions per weighting and produces the paper tables", {
