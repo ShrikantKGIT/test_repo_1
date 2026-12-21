@@ -1,0 +1,15 @@
+task,priority,reason,cases,evidence_required
+nrc_facility_identity,1,adjudicated_by_adopting_one_reviewer,6,registry identifier or confirmed absence; archived FRS and NRC pages with sha256; reviewer identity and date
+nrc_facility_identity,1,manual_confirmation_not_recorded,48,registry identifier or confirmed absence; archived FRS and NRC pages with sha256; reviewer identity and date
+nrc_facility_identity,2,absence_of_search_results,60,registry identifier or confirmed absence; archived FRS and NRC pages with sha256; reviewer identity and date
+nrc_facility_identity,2,candidates_below_search_threshold,9,registry identifier or confirmed absence; archived FRS and NRC pages with sha256; reviewer identity and date
+nrc_facility_identity,2,scripted_registry_search_score,21,registry identifier or confirmed absence; archived FRS and NRC pages with sha256; reviewer identity and date
+nrc_facility_identity,3,insufficient_identifying_details,6,registry identifier or confirmed absence; archived FRS and NRC pages with sha256; reviewer identity and date
+tceq_facility_link,1,adjudicated_beyond_2km,10,TCEQ regulated-entity record and FRS facility page for the same site; archived with sha256
+tceq_facility_link,2,county_and_2km_rule,83,TCEQ regulated-entity record and FRS facility page for the same site; archived with sha256
+tceq_facility_link,2,unresolved_by_rule,34,TCEQ regulated-entity record and FRS facility page for the same site; archived with sha256
+tceq_no_overlap_confirmation,1,absence_in_broad_screen,8,"search of NRC reports by facility, address and responsible party beyond the date and county screen; archived result"
+tceq_nrc_overlap_link,1,same_address_within_1_day,53,"same event or different event, with the matching facts (address, material, time) and archived NRC and TCEQ records"
+tceq_nrc_overlap_link,2,candidate_in_date_county_screen,1355,"same event or different event, with the matching facts (address, material, time) and archived NRC and TCEQ records"
+tceq_storm_attribution,1,narrative_keyword_only,12,"narrative read by a reviewer: cause stated, storm named, dates consistent with the storm window"
+tceq_storm_attribution,3,no_storm_text,115,"narrative read by a reviewer: cause stated, storm named, dates consistent with the storm window"

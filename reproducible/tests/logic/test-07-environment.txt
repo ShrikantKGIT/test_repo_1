@@ -63,7 +63,7 @@ test_that("land-cover composition reproduces a known raster and the configured c
 })
 
 test_that("land-cover features reproduce the frozen Mecklenburg table", {
-  was <- sf::sf_proj_network(); hg_proj_network(isTRUE(hg_config("nc_ian_2022")$universal$runtime$proj_network)); withr::defer(hg_proj_network(was))   # NC research session: grid service off
+  testthat::skip_if(sf::sf_proj_network() != isTRUE(hg_config("nc_ian_2022")$universal$runtime$proj_network), "NC research session ran with the PROJ grid service off")
   cfg <- hg_config("nc_ian_2022"); tri <- rd(fx("drive", "nc_tri_facility_fips_2022.csv")); tri <- tri[tri$county_geoid == "37119", ]
   tri$latitude <- as.numeric(tri$latitude); tri$longitude <- as.numeric(tri$longitude)
   x <- hg_cdl_composition(hg_points(tri), fx("drive", "CDL_2022_37119_tiger_buffer1500m.tif"), cfg$profile$buffers_m, hg_cdl_classes(cfg$profile$environment$cdl_classes))
@@ -99,19 +99,39 @@ storm_points <- function(s) {
   sf::st_as_sf(data.frame(id = w$gridid, lon = as.numeric(w$glon), lat = as.numeric(w$glat)), coords = c("lon", "lat"), crs = 4326)
 }
 legacy_storms <- vapply(hg_config("tx_12_storms")$profile$storms, function(z) z$id, "")
-research_session <- function() {   # the research TX session ran with the PROJ grid service on (EV27); restored when the test ends
-  rs <- hg_config("tx_12_storms")$profile$research_session; was <- sf::sf_proj_network(); hg_proj_network(isTRUE(rs$proj_network))
-  withr::defer(hg_proj_network(was), envir = parent.frame()); rs
+research_session <- function() {   # the research TX session used the PROJ grid service (EV27); reproduced by grids pinned at session start with the service off
+  testthat::skip_if_not(nzchar(getOption("hg.proj_grids", "")) || sf::sf_proj_network(), "research PROJ state not set: start the session with HG_PROJ_GRIDS")
+  hg_config("tx_12_storms")$profile$research_session
 }
-
-test_that("the datum treatment of facility points is recorded for the session", {
+datum_shift <- function() {
   w <- rd(fx("p3", "wind_AL092007.csv"))[1:500, ]; ll <- data.frame(lon = as.numeric(w$glon), lat = as.numeric(w$glat))
   tr <- function(crs) sf::st_coordinates(sf::st_transform(sf::st_as_sf(ll, coords = c("lon", "lat"), crs = crs), 5070))
-  d <- sqrt(rowSums((tr(4326) - tr(4269))^2))
   g <- terra::geom(terra::project(terra::vect(ll, geom = c("lon", "lat"), crs = "EPSG:4326"), "EPSG:4269"))[, c("x", "y")]
-  e <- sqrt(((g[, 1] - ll$lon) * 111320 * cos(ll$lat * pi / 180))^2 + ((g[, 2] - ll$lat) * 110540)^2)
-  record(data.frame(proj_network = sf::sf_proj_network(), sf_median_shift_m = stats::median(d), sf_max_shift_m = max(d), terra_median_shift_m = stats::median(e), terra_max_shift_m = max(e)), "datum_shift_check")
-  expect_true(all(is.finite(d)) && all(is.finite(e)))
+  list(sf = sqrt(rowSums((tr(4326) - tr(4269))^2)), terra = sqrt(((g[, 1] - ll$lon) * 111320 * cos(ll$lat * pi / 180))^2 + ((g[, 2] - ll$lat) * 110540)^2))
+}
+
+fresh_shift <- function(grids, late = "") {   # a new R process, so the result does not depend on transformations this session already built
+  callr::r(function(root, wind, grids, late, manifest) {
+    for (f in c("01_setup.R", "02_utils.R")) source(file.path(root, "R", f)); hg_proj_network(FALSE)
+    w <- utils::read.csv(wind, colClasses = "character")[1:500, ]; ll <- data.frame(lon = as.numeric(w$glon), lat = as.numeric(w$glat))
+    tr <- function(crs) sf::st_coordinates(sf::st_transform(sf::st_as_sf(ll, coords = c("lon", "lat"), crs = crs), 5070))
+    sh <- function() stats::median(sqrt(rowSums((tr(4326) - tr(4269))^2))); pin <- function(g) hg_proj_grids(g, utils::read.csv(manifest, colClasses = "character"))
+    if (nzchar(grids)) pin(grids); first <- sh()
+    c(first = first, late = if (nzchar(late)) { pin(late); sh() } else NA_real_)
+  }, args = list(root = Sys.getenv("HG_ROOT"), wind = fx("p3", "wind_AL092007.csv"), grids = grids, late = late, manifest = PGM))
+}
+
+test_that("without grids a fresh session applies no datum shift, and grids pinned after a transformation are not used", {
+  d <- fresh_shift("", PG); record(data.frame(setting = "fresh session, no grids, service off", median_shift_m = d[["first"]], after_late_pinning_m = d[["late"]]), "datum_shift_default")
+  expect_equal(d[["first"]], 0)
+})
+
+test_that("pinned PROJ grids reproduce the shift the research session took from the live grid service", {
+  testthat::skip_if_not(nzchar(PG), "pinned PROJ grids not available"); rs <- research_session(); d <- datum_shift(); rec <- rs$recorded_shift_m; f <- fresh_shift(PG)[["first"]]
+  record(data.frame(setting = "pinned grids, service off", proj_network = sf::sf_proj_network(), sf_median_shift_m = stats::median(d$sf), sf_max_shift_m = max(d$sf),
+                    terra_median_shift_m = stats::median(d$terra), terra_max_shift_m = max(d$terra), recorded_median_m = rec$median, recorded_max_m = rec$max, fresh_session_median_m = f), "datum_shift_pinned")
+  expect_false(sf::sf_proj_network()); expect_equal(stats::median(d$sf), rec$median, tolerance = 1e-9); expect_equal(max(d$sf), rec$max, tolerance = 1e-9)
+  expect_lt(abs(stats::median(d$terra) - rec$median), 0.01); expect_equal(f, rec$median, tolerance = 1e-9)
 })
 
 test_that("PRISM daily archives reproduce the research storm rainfall at every facility", {

@@ -126,6 +126,27 @@ hg_seed <- function(cfg, stream = "default") {
   invisible(cfg$universal$random_seed + offset)
 }
 
+# Pinned transformation grids: verified local copies replace the PROJ grid service, so results do not depend on a live host.
+# Call once at session start, before any coordinate transformation: GDAL keeps the transformation it first builds for a pair of CRS for the rest of the process.
+# The path is set through GDAL, which sf and terra share; terra's own setter (to at least 1.8-5) writes past the end of its path array and is not called.
+hg_proj_grids <- function(dir, manifest) {
+  f <- file.path(dir, manifest$grid); miss <- !file.exists(f)
+  if (any(miss)) stop("Pinned PROJ grids missing: ", paste(manifest$grid[miss], collapse = ", "))
+  bad <- hg_sha256(f) != manifest$sha256
+  if (any(bad)) stop("Pinned PROJ grids fail their checksum: ", paste(manifest$grid[bad], collapse = ", "))
+  dir <- normalizePath(dir); was <- getOption("hg.proj_grids")
+  if (!is.null(was) && !identical(was, dir)) stop("PROJ grids are already pinned from ", was, " in this session")
+  sf::sf_proj_search_paths(unique(c(dir, sf::sf_proj_search_paths()))); options(hg.proj_grids = dir)
+  invisible(f)
+}
+
+# PROJ library, database and grid state of the session, for the runtime record and the pinned-configuration test
+hg_proj_state <- function() {
+  db <- file.path(sf::sf_proj_search_paths(), "proj.db"); db <- db[file.exists(db)][1]
+  list(proj = unname(sf::sf_extSoftVersion()["PROJ"]), proj_db = db, proj_db_sha256 = if (is.na(db)) NA_character_ else hg_sha256(db),
+       network = sf::sf_proj_network(), grids = getOption("hg.proj_grids", ""), search_paths = sf::sf_proj_search_paths())
+}
+
 # PROJ grid downloads change coordinate transformations; the network state is fixed explicitly for sf and terra
 hg_proj_network <- function(enable = FALSE) {
   sf::sf_proj_network(enable)
@@ -135,12 +156,14 @@ hg_proj_network <- function(enable = FALSE) {
 }
 
 # Initialise a run context; scientific functions receive this context and never install software
-hg_init <- function(profile, root = hg_root(), auth = FALSE, groups = c("core", "spatial")) {
+hg_init <- function(profile, root = hg_root(), auth = FALSE, groups = c("core", "spatial"), proj_grids = Sys.getenv("HG_PROJ_GRIDS")) {
   cfg <- hg_config(profile, root)
   ctx <- list(cfg = cfg, paths = hg_paths(cfg), runtime = hg_runtime_report(cfg),
               packages = hg_check_packages(cfg, groups, required = groups), started_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
   if (auth) ctx$drive_user <- hg_drive_auth(cfg)
   ctx$proj_network <- hg_proj_network(isTRUE(cfg$universal$runtime$proj_network))
+  if (nzchar(proj_grids)) hg_proj_grids(proj_grids, utils::read.csv(file.path(root, cfg$universal$runtime$proj$grids_manifest), colClasses = "character"))
+  ctx$proj <- hg_proj_state()
   hg_seed(cfg)
   message("Initialised profile ", profile, " (", sum(ctx$runtime$status != "PASS"), " runtime mismatches)")
   ctx

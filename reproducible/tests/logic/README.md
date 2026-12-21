@@ -4,7 +4,7 @@ Executable test logic for modules 01-10, kept as `.txt` files so that no standal
 
 | File | Covers |
 |---|---|
-| `helper-load.txt` | sources `R/01`-`R/10`, resolves fixture and snapshot roots, disables PROJ network grid downloads; `record()` writes comparison tables to `HG_OUT` |
+| `helper-load.txt` | sources `R/01`-`R/10`, resolves fixture and snapshot roots, turns the PROJ grid service off and, with `HG_PROJ_GRIDS`, pins the transformation grids before any test runs; `record()` writes comparison tables to `HG_OUT` |
 | `test-00-unresolved.txt` | verification steps that cannot run here; always reported as skipped |
 | `test-01-setup.txt` ... `test-05-incidents.txt` | Phase 2 modules (release confirmation now explicitly unknown, see EV19) |
 | `test-06-storms.txt` ... `test-10-matching.txt` | Phase 3 modules: known-answer fixtures plus regressions against frozen research outputs |
@@ -19,7 +19,8 @@ Sys.setenv(HG_ROOT = "<path>/reproducible",      # this folder's grandparent
            HG_FIXTURES = "<private fixture root>",  # optional; fixture tests skip without it
            HG_REFS = "<frozen regression references>",
            HG_SNAPSHOTS = "<authoritative snapshots; legacy/ holds research copies>",   # optional; snapshot tests skip without it
-           HG_OUT = "<folder for comparison tables>")                             # optional
+           HG_OUT = "<folder for comparison tables>",                             # optional
+           HG_PROJ_GRIDS = "<folder with the grids in manifests/proj_grids.csv>") # optional; research-datum regressions skip without it
 setwd(file.path(Sys.getenv("HG_ROOT"), "tests", "logic"))
 source("helper-load.txt")
 for (f in sort(list.files(".", "^test-.*\\.txt$"))) testthat::test_file(f, env = new.env(parent = globalenv()))

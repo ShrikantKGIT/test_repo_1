@@ -1,0 +1,7 @@
+scenario,criteria,incidents,facilities,storm_facility_pairs,storms_with_outcome,cohort_storms,harvey_incidents,max_share_one_storm,interval_half_width_at_half,lower_bound_if_all_detected
+all_candidates,,127,87,113,17,32,49,0.3858267716535433,0.09066081315258534,0.967122467834048
+no_unresolved_overlap,no_overlap_candidate,8,8,8,6,32,1,0.25,0.2847839377861223,0.6755924351161198
+no_unresolved_overlap_facility_rule,no_overlap_candidate+facility_rule_supported,8,8,8,6,32,1,0.25,0.2847839377861223,0.6755924351161198
+no_unresolved_overlap_outside_harvey,no_overlap_candidate+non_harvey,7,7,7,5,32,0,0.2857142857142857,0.29762830639351456,0.6456695649333126
+no_unresolved_overlap_facility_rule_outside_harvey,no_overlap_candidate+facility_rule_supported+non_harvey,7,7,7,5,32,0,0.2857142857142857,0.29762830639351456,0.6456695649333126
+no_unresolved_overlap_storm_text,no_overlap_candidate+storm_text_reference,0,0,0,0,32,0,,,

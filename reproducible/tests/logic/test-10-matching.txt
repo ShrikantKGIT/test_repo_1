@@ -324,3 +324,44 @@ test_that("the Texas development benchmark selects a B8 threshold on validation 
   expect_true(t %in% grid); expect_equal(tst$cases[1], dv$splits$test)
 })
 
+
+test_that("accuracy statistics carry the label state and stay quarantined without human-verified labels", {
+  m <- hg_benchmark_metrics(c("Verified match", "Verified nonmatch"), c(TRUE, FALSE)); expect_true(all(m$metric_state == "quarantined"))
+  expect_true(all(hg_benchmark_metrics(c("Verified match", "Verified nonmatch"), c(TRUE, FALSE), label_state = "human_verified")$metric_state == "verified"))
+  p <- hg_config("nrc_national_2004_2025")$profile
+  expect_equal(p$review_benchmark_2026_12$metrics_state, "quarantined"); expect_equal(p$development_benchmark$threshold_state, "provisional")
+  expect_equal(p$matching$address_similarity_threshold, p$development_benchmark$legacy_threshold)   # rules keep the legacy value until 0.92 is validated
+})
+
+test_that("validation feasibility counts outcome sets after excluding unresolved NRC overlaps", {
+  cs <- data.frame(incident_id = as.character(1:5), storm_id = c("AL092017", "S1", "S1", "S2", "S3"), registry_id = c("R1", "R2", "R2", "R3", "R4"),
+                   overlap_state = c("no_candidate_in_screen", "no_candidate_in_screen", "unresolved_candidates", "no_candidate_in_screen", "unresolved_candidates"),
+                   facility_rule_supported = c(TRUE, TRUE, TRUE, FALSE, TRUE), storm_text_reference = c(FALSE, TRUE, FALSE, FALSE, TRUE))
+  f <- hg_validation_feasibility(cs, list(all = list(), clean = "no_overlap_candidate", clean_rule_outside = c("no_overlap_candidate", "facility_rule_supported", "non_harvey")), 32)
+  expect_equal(f$incidents, c(5, 3, 1)); expect_equal(f$storm_facility_pairs, c(4, 3, 1)); expect_equal(f$storms_with_outcome, c(4, 3, 1))
+  expect_equal(f$lower_bound_if_all_detected[3], unname(hg_wilson(1, 1)[2])); expect_error(hg_validation_feasibility(cs, list(x = "unknown"), 32), "Unknown")
+})
+
+test_that("the verification queue lists every automated decision and the blind form hides it", {
+  au <- data.frame(id = c("C1", "C2"), decision = c("Verified match", "Verified nonmatch"), support = c("scripted_registry_search_score", "manual_confirmation_not_recorded"))
+  nc <- data.frame(case_id = c("C1", "C2"), incident_id = c("I1", "I2"), state = "FL", review_registry_id = c("110000000001", ""))
+  tc <- data.frame(incident_id = c("T1", "T2"), storm_id = "S1", registry_id = c("R1", "R2"), facility_verified = c("Verified", "Unresolved"), facility_rule_supported = c(TRUE, FALSE),
+                   facility_adjudicated_only = FALSE, hurricane_attribution_verified = c("Verified", ""), storm_text_reference = c(TRUE, FALSE), overlap_state = c("unresolved_candidates", "no_candidate_in_screen"))
+  ol <- data.frame(tceq_incident_id = c("T1", "T1"), storm_id = "S1", nrc_report_id = c("N1", "N2"), plausible = c(TRUE, FALSE))
+  q <- suppressMessages(hg_verification_queue(au, nc, tc, ol))
+  expect_equal(as.vector(table(q$task)[c("nrc_facility_identity", "tceq_facility_link", "tceq_storm_attribution", "tceq_nrc_overlap_link", "tceq_no_overlap_confirmation")]), c(2, 2, 2, 2, 1))
+  expect_equal(q$priority[q$task == "nrc_facility_identity"], c(2L, 1L)); expect_equal(q$priority[q$task == "tceq_nrc_overlap_link"], c(1L, 2L)); expect_false(anyDuplicated(q$queue_id) > 0)
+  b <- hg_verification_form(q); expect_false(any(c("current_label", "reason") %in% names(b))); expect_true(all(b$candidate_registry_id[b$task == "nrc_facility_identity"] == ""))
+})
+
+test_that("the committed verification summary and feasibility manifests regenerate from the review packages", {
+  rb <- hg_config("nrc_national_2004_2025")$profile$review_benchmark_2026_12; tr <- hg_config("tx_independent_2004_2024")$profile; ru <- tr$tceq_review_2026_12$outcome_rules
+  C <- rd(fx("p3a", rb$files$consensus)); au <- hg_review_audit(C, rd(fx("p3a", rb$files$reviewer_a)), rd(fx("p3a", rb$files$reviewer_b)), manual = rd(fx("p3a", rb$files$manual)))
+  o <- suppressMessages(hg_tceq_outcomes(rd(fx("p3a", tr$tceq_review_2026_12$files$consensus)), rd(fx("p3a", tr$tceq_review_2026_12$files$overlap)), ru$harvey, ru$max_site_km, ru$address_similarity, ru$max_days_apart))
+  q <- suppressMessages(hg_verification_queue(au, C, o$cases, o$links)); record(q, "human_verification_queue"); record(hg_verification_form(q), "human_verification_form_blind")
+  s <- stats::aggregate(list(cases = q$queue_id), q[c("task", "priority", "reason")], length); m <- rd(file.path(Sys.getenv("HG_ROOT"), "manifests", "human_verification_summary.csv"))
+  k <- function(d) paste(d$task, d$priority, d$reason, d$cases); expect_setequal(k(s), k(m)); expect_equal(nrow(q), 1820)
+  fz <- hg_validation_feasibility(o$cases, tr$validation_feasibility$scenarios, tr$validation_feasibility$cohort_storms, tr$validation_feasibility$conf)
+  mf <- rd(file.path(Sys.getenv("HG_ROOT"), "manifests", "validation_feasibility.csv"))
+  for (c in c("incidents", "facilities", "storm_facility_pairs", "storms_with_outcome")) expect_equal(fz[[c]], as.numeric(mf[[c]]), label = c)
+})

@@ -1,7 +1,8 @@
 # Shared setup for the test logic files. Fixture-dependent tests skip when the private fixture root is not set.
 # Environment: HG_ROOT (this reproducible/ folder), HG_DATA (scratch data root outside the repository),
 # HG_FIXTURES (private fixture root with drive/, p3/, p3a/ and tceq/ subfolders), HG_REFS (frozen regression references),
-# HG_SNAPSHOTS (authoritative provider snapshots, with legacy/ for research copies) and HG_OUT (where comparison tables are written).
+# HG_SNAPSHOTS (authoritative provider snapshots, with legacy/ for research copies), HG_OUT (where comparison tables are written),
+# HG_PROJ_GRIDS (pinned PROJ transformation grids, checked against HG_PROJ_GRIDS_MANIFEST) and HG_PROJ_NETWORK (1 turns the PROJ grid service on).
 suppressMessages(library(testthat))
 if (!nzchar(Sys.getenv("HG_ROOT"))) Sys.setenv(HG_ROOT = normalizePath(file.path(getwd(), "..", "..")))
 if (!nzchar(Sys.getenv("HG_DATA"))) Sys.setenv(HG_DATA = file.path(tempdir(), "hg_data"))
@@ -16,3 +17,5 @@ sn <- function(...) { p <- file.path(SNAP, ...); testthat::skip_if_not(nzchar(SN
 record <- function(x, name) { if (nzchar(OUT)) utils::write.csv(x, file.path(OUT, paste0(name, ".csv")), row.names = FALSE, na = ""); invisible(x) }
 pkg <- function(...) fx("p3a", "blocker", "resolution", "out", ...)
 invisible(hg_proj_network(identical(Sys.getenv("HG_PROJ_NETWORK"), "1")))   # off unless a run asks for the PROJ grid service
+PG <- Sys.getenv("HG_PROJ_GRIDS"); PGM <- Sys.getenv("HG_PROJ_GRIDS_MANIFEST", file.path(Sys.getenv("HG_ROOT"), hg_config("tx_12_storms")$universal$runtime$proj$grids_manifest))
+if (nzchar(PG)) hg_proj_grids(PG, rd(PGM))   # pinned before any transformation, because GDAL keeps the first transformation it builds

@@ -55,3 +55,31 @@ test_that("a Colab run uses the pinned R version, the restored research library 
   expect_equal(as.character(utils::packageVersion("weathermetrics")), rt$wind_model$dependency_weathermetrics$version)
   expect_equal(unname(sf::sf_extSoftVersion()["GDAL"]), rt$gdal_version)
 })
+
+test_that("the session runs the pinned PROJ library and database with the grid service off", {
+  pj <- hg_config("tx_independent_2004_2024")$universal$runtime$proj; st <- hg_proj_state()
+  expect_equal(st$proj, pj$version); expect_equal(st$proj_db_sha256, pj$proj_db_sha256); expect_false(st$network)
+  g <- rd(file.path(Sys.getenv("HG_ROOT"), pj$grids_manifest)); expect_true(all(g$status == "pinned") && all(nchar(g$sha256) == 64) && all(nzchar(g$drive_file_id)))
+  expect_setequal(g$grid, c("us_noaa_ethpgn.tif", "us_noaa_wthpgn.tif", "us_noaa_lahpgn.tif", "us_noaa_arhpgn.tif", "us_noaa_mshpgn.tif", "us_noaa_nmhpgn.tif", "us_noaa_okhpgn.tif"))
+  if (nzchar(PG)) { expect_equal(st$grids, normalizePath(PG)); expect_equal(st$search_paths[1], normalizePath(PG)) }
+  record(data.frame(proj = st$proj, proj_db_sha256 = st$proj_db_sha256, network = st$network, grids = st$grids, search_paths = paste(st$search_paths, collapse = ";")), "proj_state")
+})
+
+test_that("pinned PROJ grids are refused when a checksum differs", {
+  d <- tempfile(); dir.create(d); writeLines("x", file.path(d, "g.tif"))
+  expect_error(hg_proj_grids(d, data.frame(grid = "g.tif", sha256 = strrep("0", 64))), "checksum")
+  expect_error(hg_proj_grids(d, data.frame(grid = "h.tif", sha256 = strrep("0", 64))), "missing")
+  withr::local_options(hg.proj_grids = file.path(d, "elsewhere"))
+  expect_error(hg_proj_grids(d, data.frame(grid = "g.tif", sha256 = hg_sha256(file.path(d, "g.tif")))), "already pinned")
+})
+
+test_that("the claims register cites existing records and rests supportable claims on passed or pending blockers", {
+  m <- function(f) rd(file.path(Sys.getenv("HG_ROOT"), "manifests", f)); ref <- function(x) { r <- unlist(strsplit(x[!is.na(x)], "; ")); r[nzchar(r)] }
+  cl <- m("supportable_claims.csv"); sb <- m("scientific_blocker_status.csv")
+  ids <- c(sb$blocker_id, m("phase3a_verification.csv")$check_id, m("phase3_verification.csv")$test_id, m("evidence_register.csv")$evidence_id)
+  expect_true(all(c(ref(cl$supported_by), ref(cl$limited_by)) %in% ids)); expect_true(all(cl$state %in% c("SUPPORTABLE", "NOT_SUPPORTABLE", "PENDING")))
+  ok <- cl$state == "SUPPORTABLE"; expect_false(any(is.na(cl$supported_by[ok])))
+  s <- ref(cl$supported_by[ok]); s <- s[startsWith(s, "SB")]; expect_true(all(sb$status[match(s, sb$blocker_id)] %in% c("PASS", "PENDING")))
+  n <- ref(cl$limited_by[cl$state == "NOT_SUPPORTABLE"]); n <- n[startsWith(n, "SB")]; expect_false(any(sb$status[match(n, sb$blocker_id)] == "PASS"))
+  record(as.data.frame(table(state = cl$state)), "supportable_claims_summary")
+})

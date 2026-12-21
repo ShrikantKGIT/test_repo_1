@@ -48,10 +48,13 @@ wk,CRAN,,installer dependency set,01_setup,yes,spatial/runtime dependency
 R,system,4.6.2 (installer output),Colab R runtime,01_setup,runtime,Colab runtime changed on 2026-12-18; archive built for this version
 Ubuntu,system,24.04.5 LTS noble (installer output),Colab VM,01_setup,runtime,Posit binary repository must match codename
 GDAL,system,3.8.4 (installer output),libgdal-dev,01_setup,runtime,"plus libgeos-dev, libproj-dev, libudunits2-dev, libsqlite3-dev, libarchive-dev, libssl-dev, libcurl4-openssl-dev, libxml2-dev, gfortran, cmake"
+PROJ,system,"9.4.0 with proj.db sha256 153ec8cd6041a94c5dda34bc517e0c6c7dda341720c467f3d157619a62527322 (libproj25, proj-data 9.4.0-1build2)",libproj-dev,01_setup,runtime,checked by test-01 against study.yml universal.runtime.proj; grid service off
+PROJ transformation grids,PROJ-data 1.17.0 (OSGeo/PROJ-data),"seven NOAA HPGN grids, sha256 in manifests/proj_grids.csv",WGS 84 to NAD83 shift taken from the live grid service by the research,01_setup;07_environment;09_exposure,no (private Drive copies in HazardGraph_rebuild_runs/proj_grids),applied once per session by hg_proj_grids before any transformation
 colab_r_libraries.zip,Drive Colab_R_libraries,"249033753 bytes, modified 2026-12-19T03:22:56Z; 178 packages archived; checksum pending (exceeds transfer limit)",runner; bootstrap,01_setup,runtime archive,"contains hazardgraph_manifest.rds; 01_setup restores only after R, OS, platform, AMADEUS commit and every package version verify; real archive not yet inspected; renv.lock not generated"
 yaml,CRAN,,config files,01_setup;02_utils,unverified,required by 01-05 (core group); presence in archive unverified
 digest,CRAN,,none (new sha256 checksums),02_utils,unverified,required by 01-05 (core group); presence in archive unverified
 curl,CRAN,,"indirect (httr, googledrive)",03_acquire,unverified,required by 01-05 (acquisition group); presence in archive unverified
 build environment,system,,"R 4.3.3, Ubuntu 24.04 noble, GDAL 3.8.4, PROJ 9.4.0, GEOS 3.12.1",phase 2 tests,unverified,R version differs from the 4.6.2 Colab target; runtime report records the mismatch
 weathermetrics,GitHub geanders/weathermetrics (CRAN 1.2.2),1.2.2 at tag commit 52643efaa2dda36632fc721815913d14e1a7c5bf,stormwindmodel dependency,09_exposure,not recorded,Phase 3: wind unit conversions inside stormwindmodel; tag matches the CRAN release
-withr,CRAN,3.0.3 (research archive),,tests/logic,yes,testthat dependency; restores the PROJ grid setting after a test
+callr,CRAN,testthat import (research archive; version recorded by the pinned-grid run),,tests/logic,yes,testthat dependency; runs datum-shift checks in a fresh R process because GDAL keeps the first transformation of a session
+withr,CRAN,3.0.3 (research archive),,tests/logic,yes,testthat dependency; scopes a temporary option in the PROJ grid guard test

@@ -68,7 +68,13 @@ universal:
     archive_manifest_member: root/R/local-library/hazardgraph_manifest.rds
     archive_library: ~/R/local-library
     system_commands: [gdal-config, zip, unzip, git]
-    proj_network: false                   # PROJ grid downloads disabled for sf and terra; original Colab state not recorded
+    proj_network: false                   # PROJ grid service never used: reproduction must not depend on a live host
+    proj:                                 # pinned PROJ configuration (EV27)
+      version: "9.4.0"
+      proj_db_sha256: 153ec8cd6041a94c5dda34bc517e0c6c7dda341720c467f3d157619a62527322   # libproj25 / proj-data 9.4.0-1build2, EPSG v11.004
+      grids_manifest: manifests/proj_grids.csv   # HPGN grids for Texas and neighbouring states, PROJ-data 1.17.0; local copies verified by sha256
+      grids_location: HazardGraph_rebuild_runs/proj_grids
+      grids_rule: one PROJ state per session, set before any transformation (GDAL keeps the first transformation it builds); the grids apply to every profile, NC data lie outside their area
     packages:
       core: [yaml, readr, digest, jsonlite]
       spatial: [sf]
@@ -251,7 +257,8 @@ profiles:
     description: Twelve Texas storms, historical evidence, certified priorities, turnover and external validation
     state_abbr: TX
     research_session:                             # state of the research Colab session, identified in run phase3a_datum_20261221T142203Z (EV27)
-      proj_network: true                          # PROJ grid service on: WGS 84 labels shift about 0.7 m against NAD83 layers
+      transformation_grids: pinned                # the research used the live PROJ grid service; regression uses the pinned HPGN grids with the service off
+      recorded_shift_m: {median: 0.709693377951606, max: 0.836258835826707}   # live service, 500 points of wind_AL092007, WGS 84 label against NAD83
       facility_point_epsg: 4326                   # FRS LATITUDE83/LONGITUDE83 labelled WGS 84 (provider datum is NAD83)
       census_2000_point_epsg: 4326                # SF1 internal points labelled WGS 84 (provider datum is NAD83)
       use: regression only; confirmatory work uses tx_independent_2004_2024.datum
@@ -347,6 +354,7 @@ profiles:
       registry_id_pattern: "^110[0-9]{9}$"
       held_out: true
       label_state: algorithmic_candidate           # scripted registry searches and undocumented manual confirmations; not independent human truth
+      metrics_state: quarantined                   # every agreement or accuracy statistic computed against these labels
       prediction_rules: {strict: unique final status, lenient: any candidate}
     development_benchmark:                        # Texas cases with concordant provider identifiers; positives only, selected through program links
       files: {features: texas_id_benchmark_features.csv, reference: texas_id_benchmark_reference_keys.csv}
@@ -355,7 +363,8 @@ profiles:
       evaluation_split: test
       threshold_grid: [0.85, 0.99, 0.01]
       legacy_threshold: 0.90
-      selected_threshold: 0.92                    # run phase3a_20261221T130801Z: validation F1 flat 0.142-0.147; test precision 0.83, recall 0.27
+      provisional_threshold: 0.92                 # selected on validation (run phase3a_20261221T130801Z); provisional until validated against human-verified matches and nonmatches
+      threshold_state: provisional
       bias: positive-link selection through TX-TCEQ ACR and RCRAInfo program links; no nonmatch cases
     matching:
       address_similarity_threshold: 0.90          # provisional, selected against EV01 labels; not an optimized value
@@ -432,6 +441,7 @@ profiles:
       facility_point_epsg: 4269
       census_2000_point_epsg: 4269
       proj_network: false
+      transformation_grids: pinned                # WGS 84 inputs (HURDAT2 fixes) still meet NAD83 layers; pinned grids move them about 1 m, cohort unchanged
     census:
       sf1_positions: {sumlev: [9, 11], geocomp: [12, 13], state: [30, 31], county: [32, 34], tract: [56, 61], block: [63, 66], pop100: [293, 301], intptlat: [311, 319], intptlon: [320, 329]}
       state_totals: {"2000": 20851820, "2010": 25145561, "2020": 29145505}
@@ -443,4 +453,15 @@ profiles:
       outcome_rules: {max_site_km: 2, address_similarity: 0.85, max_days_apart: 1, harvey: AL092017}
       outcome_sets: [facility_linked, storm_text_attributed, non_harvey_no_overlap_candidate]
       outcome_semantics: reported spill incidents; none is a confirmed hurricane-caused release
+      label_state: algorithmic_candidate           # facility, storm and overlap decisions are rule outputs; metrics against them are quarantined
+    validation_feasibility:                        # external validation after excluding incidents with unresolved NRC overlap candidates
+      scenarios:
+        all_candidates: []
+        no_unresolved_overlap: [no_overlap_candidate]
+        no_unresolved_overlap_facility_rule: [no_overlap_candidate, facility_rule_supported]
+        no_unresolved_overlap_outside_harvey: [no_overlap_candidate, non_harvey]
+        no_unresolved_overlap_facility_rule_outside_harvey: [no_overlap_candidate, facility_rule_supported, non_harvey]
+        no_unresolved_overlap_storm_text: [no_overlap_candidate, storm_text_reference]
+      cohort_storms: 32
+      conf: 0.95
 

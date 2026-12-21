@@ -414,7 +414,7 @@ hg_review_audit <- function(consensus, a, b, manual = NULL, id = "case_id", regi
 }
 
 # Classification metrics with Wilson intervals; positives are verified matches, unresolved cases are excluded and counted
-hg_benchmark_metrics <- function(truth, predicted, truth_id = NULL, predicted_id = NULL, positive = "Verified match", negative = "Verified nonmatch") {
+hg_benchmark_metrics <- function(truth, predicted, truth_id = NULL, predicted_id = NULL, positive = "Verified match", negative = "Verified nonmatch", label_state = "algorithmic_candidate") {
   use <- truth %in% c(positive, negative); t <- truth[use] == positive; p <- as.logical(predicted[use])
   if (anyNA(p)) stop("Predictions must be TRUE or FALSE for every evaluated case")
   tp <- sum(t & p); fp <- sum(!t & p); tn <- sum(!t & !p); fn <- sum(t & !p)
@@ -425,6 +425,7 @@ hg_benchmark_metrics <- function(truth, predicted, truth_id = NULL, predicted_id
   if (!is.null(truth_id)) { tid <- truth_id[use]; pid <- predicted_id[use]; ok <- t & p & !is.na(pid)
     out <- rbind(out, row("exact_registry_id_among_true_positives", sum(pid[ok] == tid[ok]), sum(ok))) }
   attr(out, "confusion") <- c(tp = tp, fp = fp, tn = tn, fn = fn, excluded = sum(!use))
+  out$label_state <- label_state; out$metric_state <- if (identical(label_state, "human_verified")) "verified" else "quarantined"   # accuracy needs human-verified labels
   out
 }
 
@@ -512,3 +513,54 @@ hg_id_resolution <- function(cases, candidates, reference, thresholds) {
 
 # Threshold chosen on the development split only: highest F1, ties broken toward the stricter threshold
 hg_threshold_select <- function(res) res$threshold[order(-res$f1, -res$threshold)][1]
+
+# External validation feasibility per scenario: outcome counts and the best attainable precision of a proportion over storm-facility pairs
+hg_validation_feasibility <- function(cases, scenarios, cohort_storms, conf = 0.95, harvey = "AL092017") {
+  flags <- list(no_overlap_candidate = cases$overlap_state == "no_candidate_in_screen", facility_rule_supported = cases$facility_rule_supported %in% TRUE,
+                non_harvey = cases$storm_id != harvey, storm_text_reference = cases$storm_text_reference %in% TRUE)
+  do.call(rbind, lapply(names(scenarios), function(k) {
+    f <- unlist(scenarios[[k]]); if (!all(f %in% names(flags))) stop("Unknown feasibility criteria: ", paste(setdiff(f, names(flags)), collapse = ", "))
+    keep <- Reduce(`&`, flags[f], rep(TRUE, nrow(cases))); y <- cases[keep, ]; n <- nrow(unique(y[c("storm_id", "registry_id")]))
+    w_half <- if (n) unname(diff(hg_wilson(n / 2, n, conf)[2:3]) / 2) else NA_real_; w_all <- if (n) unname(hg_wilson(n, n, conf)[2]) else NA_real_
+    data.frame(scenario = k, criteria = paste(f, collapse = "+"), incidents = nrow(y), facilities = length(unique(y$registry_id)), storm_facility_pairs = n,
+               storms_with_outcome = length(unique(y$storm_id)), cohort_storms = cohort_storms, harvey_incidents = sum(y$storm_id == harvey),
+               max_share_one_storm = if (nrow(y)) max(table(y$storm_id)) / nrow(y) else NA_real_, interval_half_width_at_half = w_half, lower_bound_if_all_detected = w_all)
+  }))
+}
+
+# Cases that need independent human verification, one row per case and task, with the reason and the evidence a reviewer must record
+hg_verification_queue <- function(nrc_audit, nrc_cases, tceq_cases, overlap_links) {
+  pr <- c(adjudicated_by_adopting_one_reviewer = 1L, manual_confirmation_not_recorded = 1L, absence_of_search_results = 2L, candidates_below_search_threshold = 2L, scripted_registry_search_score = 2L, insufficient_identifying_details = 3L)
+  n <- data.frame(task = "nrc_facility_identity", case_id = nrc_audit$id, incident_id = nrc_cases$incident_id[match(nrc_audit$id, nrc_cases$case_id)], storm_id = NA_character_,
+                  state = nrc_cases$state[match(nrc_audit$id, nrc_cases$case_id)], candidate_registry_id = nrc_cases$review_registry_id[match(nrc_audit$id, nrc_cases$case_id)],
+                  nrc_report_id = NA_character_, current_label = nrc_audit$decision, reason = nrc_audit$support, priority = unname(pr[nrc_audit$support]),
+                  evidence_required = "registry identifier or confirmed absence; archived FRS and NRC pages with sha256; reviewer identity and date", stringsAsFactors = FALSE)
+  t <- tceq_cases
+  f <- data.frame(task = "tceq_facility_link", case_id = t$incident_id, incident_id = t$incident_id, storm_id = t$storm_id, state = "TX", candidate_registry_id = t$registry_id, nrc_report_id = NA_character_,
+                  current_label = t$facility_verified, reason = ifelse(t$facility_rule_supported, "county_and_2km_rule", ifelse(t$facility_adjudicated_only, "adjudicated_beyond_2km", "unresolved_by_rule")),
+                  priority = ifelse(t$facility_adjudicated_only, 1L, 2L), evidence_required = "TCEQ regulated-entity record and FRS facility page for the same site; archived with sha256", stringsAsFactors = FALSE)
+  a <- data.frame(task = "tceq_storm_attribution", case_id = t$incident_id, incident_id = t$incident_id, storm_id = t$storm_id, state = "TX", candidate_registry_id = t$registry_id, nrc_report_id = NA_character_,
+                  current_label = ifelse(t$hurricane_attribution_verified == "Verified", "Verified", "not attributed"), reason = ifelse(t$storm_text_reference, "narrative_keyword_only", "no_storm_text"),
+                  priority = ifelse(t$storm_text_reference, 1L, 3L), evidence_required = "narrative read by a reviewer: cause stated, storm named, dates consistent with the storm window", stringsAsFactors = FALSE)
+  o <- overlap_links; k <- o$plausible %in% TRUE
+  l <- data.frame(task = "tceq_nrc_overlap_link", case_id = paste(o$tceq_incident_id, o$nrc_report_id, sep = ":"), incident_id = o$tceq_incident_id, storm_id = o$storm_id, state = "TX",
+                  candidate_registry_id = t$registry_id[match(o$tceq_incident_id, t$incident_id)], nrc_report_id = o$nrc_report_id, current_label = "Rejected (quarantined)",
+                  reason = ifelse(k, "same_address_within_1_day", "candidate_in_date_county_screen"), priority = ifelse(k, 1L, 2L),
+                  evidence_required = "same event or different event, with the matching facts (address, material, time) and archived NRC and TCEQ records", stringsAsFactors = FALSE)
+  nc <- t[t$overlap_state == "no_candidate_in_screen", ]
+  z <- data.frame(task = "tceq_no_overlap_confirmation", case_id = nc$incident_id, incident_id = nc$incident_id, storm_id = nc$storm_id, state = "TX", candidate_registry_id = nc$registry_id, nrc_report_id = NA_character_,
+                  current_label = "no candidate in screen", reason = "absence_in_broad_screen", priority = 1L,
+                  evidence_required = "search of NRC reports by facility, address and responsible party beyond the date and county screen; archived result", stringsAsFactors = FALSE)
+  q <- rbind(n, f, a, l, z); q$queue_id <- sprintf("HV%05d", seq_len(nrow(q)))
+  for (r in c("reviewer_1", "reviewer_2")) for (k in c("name", "date", "decision", "registry_id", "evidence_url", "evidence_sha256", "notes")) q[[paste(r, k, sep = "_")]] <- ""   # independent reviews, filled blind
+  q$adjudication <- ""
+  message("Verification queue: ", paste(names(table(q$task)), table(q$task), sep = " ", collapse = "; "))
+  q[c("queue_id", setdiff(names(q), "queue_id"))]
+}
+
+# Blind review form: hides the automated label, the reason and, for identity tasks, the automated registry match
+hg_verification_form <- function(queue) {
+  f <- queue[setdiff(names(queue), c("current_label", "reason", "adjudication"))]
+  f$candidate_registry_id[f$task == "nrc_facility_identity"] <- ""
+  f
+}

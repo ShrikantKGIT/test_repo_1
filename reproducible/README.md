@@ -2,7 +2,7 @@
 
 This folder holds the parameter-driven R `targets` rebuild of the HazardGraph research codebase (`revak18/Hurricane_Risk_Assessment`, baseline commit `83ebfd9`).
 
-**Current status: Phase 3A.** `R/` holds modules 01-10 (setup, utilities, acquisition, facility inventories, incident intake, storms, environment, proximity, exposure and matching). Phase 3A audited the source snapshots, the NRC and TCEQ review packages and the outcome-independent Texas cohort; see `PHASE3A_REPORT.md`, `BUILD_SPEC.md` section 15, `manifests/phase3a_verification.csv` and `manifests/scientific_blocker_status.csv`. Snapshot regressions are written and wait for a Colab run. Modules 11-18 and the orchestration files do not exist yet.
+**Current status: Phase 3A.** `R/` holds modules 01-10 (setup, utilities, acquisition, facility inventories, incident intake, storms, environment, proximity, exposure and matching). Phase 3A audited the source snapshots, the NRC and TCEQ review packages and the outcome-independent Texas cohort; see `PHASE3A_REPORT.md`, `BUILD_SPEC.md` section 15, `manifests/phase3a_verification.csv` and `manifests/scientific_blocker_status.csv`. Snapshot regressions have run in Colab; the run with pinned PROJ grids is outstanding. Modules 11-18 and the orchestration files do not exist yet.
 
 | Path | Contents |
 | --- | --- |
@@ -21,7 +21,11 @@ This folder holds the parameter-driven R `targets` rebuild of the HazardGraph re
 | `manifests/phase2_verification.csv` | Phase 2 tests and results |
 | `manifests/phase3_verification.csv` | Phase 3 tests, inputs, expected and observed values, outcomes and verification category |
 | `manifests/phase3a_verification.csv` | Phase 3A checks with method, expected and observed values and outcome |
-| `manifests/scientific_blocker_status.csv` | Every scientific blocker as PASS, FAIL, QUARANTINED or BLOCKED, with evidence |
+| `manifests/scientific_blocker_status.csv` | Every scientific blocker as PASS, FAIL, QUARANTINED, PROVISIONAL, PENDING or BLOCKED, with evidence |
+| `manifests/supportable_claims.csv` | Scientific claims as supportable, not supportable or pending on verified evidence, with the records behind each |
+| `manifests/human_verification_summary.csv` | Decisions that need independent human verification, by task, priority and reason (case-level list kept private, EV28) |
+| `manifests/validation_feasibility.csv` | External validation outcome counts and interval bounds after excluding unresolved NRC overlaps |
+| `manifests/proj_grids.csv` | Pinned PROJ transformation grids with source, sha256 and private copy |
 | `manifests/snapshot_reconciliation.csv` | Authoritative snapshot checksums against the package records |
 | `manifests/snapshot_members.csv` | Package members with provider URL, access time and sha256 |
 | `manifests/source_lineage.csv` | Research copies classified as exact reproductions or replacements |

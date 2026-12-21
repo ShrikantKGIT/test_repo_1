@@ -93,7 +93,11 @@ test_that("the outcome-independent rule selects the 32-storm Texas cohort of the
   m <- match(ref$storm_id, co$storm_id)
   expect_equal(format(as.Date(co$start_date[m])), ref$start_date); expect_equal(format(as.Date(co$end_date[m])), ref$end_date); expect_equal(co$days[m], as.integer(ref$days))
   expect_lt(max(abs(co$min_distance_km[m] - as.numeric(ref$min_fix_state_km))), 1)
-  s <- sc[sc$storm_id %in% co$storm_id, ]; expect_lt(max(abs(co$min_distance_km[match(s$storm_id, co$storm_id)] - as.numeric(s$min_spherical_fix_boundary_km))), 1e-3)
+  v <- sf::st_coordinates(st[st$STUSPS %in% rule$states, ])[, 1:2]; w <- sf::st_coordinates(sf::st_transform(sf::st_as_sf(as.data.frame(v), coords = 1:2, crs = sf::st_crs(st)), 4326))
+  shift_km <- max(sqrt(((w[, 1] - v[, 1]) * 111.32 * cos(v[, 2] * pi / 180))^2 + ((w[, 2] - v[, 2]) * 110.54)^2))   # boundary moved by the datum transformation (pinned grids: about 1 m)
+  s <- sc[sc$storm_id %in% co$storm_id, ]; ds <- max(abs(co$min_distance_km[match(s$storm_id, co$storm_id)] - as.numeric(s$min_spherical_fix_boundary_km)))
+  record(data.frame(max_abs_diff_km = ds, boundary_datum_shift_km = shift_km, pinned_grids = getOption("hg.proj_grids", "")), "cohort_spherical_check_difference")
+  expect_lt(ds, 1e-3 + shift_km)   # the spherical check treated fixes and boundary as one datum; a distance moves no further than the boundary does
   expect_true(all(hg_config("tx_12_storms")$profile$storms |> vapply(function(z) z$id, "") %in% co$storm_id))
   tr <- rd(pkg("cohort_tracks.csv")); r <- h$tracks[h$tracks$storm_id %in% co$storm_id, ]
   k1 <- paste(r$storm_id, format(as.Date(r$date)), sprintf("%04d", as.integer(r$time)), round(r$latitude, 1), round(r$longitude, 1), r$wind_kt)
