@@ -250,6 +250,11 @@ profiles:
   tx_12_storms:
     description: Twelve Texas storms, historical evidence, certified priorities, turnover and external validation
     state_abbr: TX
+    research_session:                             # state of the research Colab session, identified in run phase3a_datum_20261221T142203Z (EV27)
+      proj_network: true                          # PROJ grid service on: WGS 84 labels shift about 0.7 m against NAD83 layers
+      facility_point_epsg: 4326                   # FRS LATITUDE83/LONGITUDE83 labelled WGS 84 (provider datum is NAD83)
+      census_2000_point_epsg: 4326                # SF1 internal points labelled WGS 84 (provider datum is NAD83)
+      use: regression only; confirmatory work uses tx_independent_2004_2024.datum
     storms:
       - {id: AL092004, name: IVAN}
       - {id: AL182005, name: RITA}
@@ -423,6 +428,10 @@ profiles:
       rainfall_window: first to last HURDAT2 fix date, inclusive
       legacy_rainfall_window: first fix date to last fix date plus one day (12-storm study)
       availability: retrospective reconstruction from current provider archives; operational availability at storm time not established
+    datum:                                        # provider datums; with every point and layer in NAD83 the PROJ grid service changes nothing (EV27)
+      facility_point_epsg: 4269
+      census_2000_point_epsg: 4269
+      proj_network: false
     census:
       sf1_positions: {sumlev: [9, 11], geocomp: [12, 13], state: [30, 31], county: [32, 34], tract: [56, 61], block: [63, 66], pop100: [293, 301], intptlat: [311, 319], intptlon: [320, 329]}
       state_totals: {"2000": 20851820, "2010": 25145561, "2020": 29145505}

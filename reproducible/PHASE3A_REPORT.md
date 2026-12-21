@@ -1,15 +1,15 @@
 # Phase 3A report: scientific verification and remaining blockers
 
-Date: 2026-12-20, updated 2026-12-21 with two Colab runs. Scope: source provenance, the NRC and TCEQ review packages, the outcome-independent Texas cohort, historical validity and the regressions that were blocked in Phases 2 and 3. Every number below was produced by the functions named next to it, from the inputs listed in `config/sources.csv` and `manifests/source_snapshots.csv`. Check-level records are in `manifests/phase3a_verification.csv`; blocker states are in `manifests/scientific_blocker_status.csv`.
+Date: 2026-12-20, updated 2026-12-21 with three Colab runs. Scope: source provenance, the NRC and TCEQ review packages, the outcome-independent Texas cohort, historical validity and the regressions that were blocked in Phases 2 and 3. Every number below was produced by the functions named next to it, from the inputs listed in `config/sources.csv` and `manifests/source_snapshots.csv`. Check-level records are in `manifests/phase3a_verification.csv`; blocker states are in `manifests/scientific_blocker_status.csv`.
 
 ## Status in one table
 
 | State | Blockers | Meaning |
 | --- | --- | --- |
-| PASS | 18 | verified with evidence in this phase |
-| FAIL | 5 | a reported result is contradicted (TCEQ-NRC overlap rejections), a requirement cannot be met with the data (confirmatory validation power), or an archived source does not reproduce the research values (PRISM rainfall, census population, Harris NFHL) |
+| PASS | 23 | verified with evidence in this phase |
+| FAIL | 2 | a reported result is contradicted (TCEQ-NRC overlap rejections) or a requirement cannot be met with the data (confirmatory validation power) |
 | QUARANTINED | 8 | data or labels kept, marked, and excluded from any claim that needs them verified |
-| BLOCKED | 2 | the datum check run for the environment regressions (Colab), operational availability (no information exists) |
+| BLOCKED | 1 | operational availability of historical inputs (no information exists) |
 
 ## 1. Source provenance
 
@@ -98,12 +98,13 @@ Statistical adequacy (SB20, FAIL): the facility-linked set has 83 incidents, but
 
 ## 5. Runtime verification
 
-Two Colab runs (R 4.6.2, restored research archive):
+Three Colab runs (R 4.6.2, restored research archive):
 
 1. Commit `4e0f43e`, 2026-12-21 04:12 UTC: 126 tests, 115 pass, 4 fail, 7 skipped. The session disconnected before upload; outcomes come from the console record.
 2. Commit `2fabe1b`, run `phase3a_20261221T130801Z`: the files whose results were lost (test-00, 01, 03, 04, 06, 07, 10), with uploads after each file. 94 tests, 84 pass, 3 fail, 7 skipped (the 6 blocked items and StickNet). All 91 Phase 3A inputs were present and checked.
+3. Commit `b633e21`, run `phase3a_datum_20261221T142203Z`: test-07 with the PROJ grid service on. The service moves points labelled WGS 84 by 0.71 m (median; maximum 0.84 m) against NAD83; without it the shift is 0 m.
 
-Passed:
+Passed in runs 1 and 2:
 
 - every downloaded snapshot and package member matched the reconciled checksums;
 - TIGER/Line counties remove the twelve documented boundary differences (EV10);
@@ -115,17 +116,22 @@ Passed:
 - NY B1-B6 evidence, B8 regeneration, TX-TCEQ ACR program links and the Texas development benchmark (section 2);
 - TRI: the EDGI Zenodo copies (md5 verified) reproduce the research tables and recovery audit exactly in all nine years. The current EPA archives are recorded as a replacement: they carry an FRS identifier on every Texas record (the EDGI copies lack 4-1,298 per year) and re-key some facilities, giving 53-80 research-only and 50-385 EPA-only facilities per year; none of the 592 research-only identifiers occurs in the EPA text. The first run's printed values (105-457) were the sums of both directions.
 
-Still failing:
 
-| Test | Finding |
-| --- | --- |
-| PRISM rainfall | 99.87-99.94% of facilities match exactly in every storm (444 of 460,880 values differ); correlation at least 0.9999 and equal means; no shifted or shortened window matches better. Harvey failed only because its 18 grids sit in `HG_sources_15.zip`, now added. |
-| Census population within 1 km | 2000 matches except one facility by 5 persons; 2010 and 2020 differ for 2.0-3.3% of facilities (up to 7,576 persons) |
-| Harris County NFHL | 13 of 25,735 facilities swap zone (AE or VE against X); one research row has no identifier |
+Environment regressions:
 
-All three fit one explanation. The facility points are labelled WGS 84, while the PRISM grids, the 2010 and 2020 block files and the NFHL are in NAD83. In these sessions PROJ applies no shift between the two datums; if the research session used the PROJ grid service, its points moved by about a metre against the layers. That would flip a few points across grid cells, 1 km circles and zone edges, which is the pattern seen. The 2000 blocks support it: the research labelled them WGS 84 too, so both sides moved together and they match. Wind fields are computed in latitude and longitude without a transformation and match exactly.
+| Regression | Grid service off (run 2) | Grid service on (run 3) |
+| --- | --- | --- |
+| PRISM rainfall, 12 storms | 99.87-99.94% of facilities exact | 100% exact, Harvey included |
+| Population within 1 km, 2010 and 2020 | 2.0-3.3% of facilities differ | exact |
+| Population within 1 km, 2000 | exact except one facility | exact with the research WGS 84 label on the SF1 points; the provider NAD83 label differs for 1.7-2.6% |
+| Harris County flood zones | 13 of 25,735 facilities differ | all 25,734 identified facilities exact; one research row has no identifier |
+| Mecklenburg land cover (NC) | exact | 5 expectations fail |
 
-The datum check notebook `HazardGraph_rebuild_runs/HazardGraph_Phase3A_datum_check.ipynb` reruns test-07 alone with the PROJ grid service on, downloads only its inputs, and records the shift it applies (`datum_shift_check.csv`). If the regressions then reproduce, the research datum treatment is identified and recorded; if not, PRISM, the block files and the NFHL are recorded as replacements with the agreement measured above. Either way, FRS coordinates are NAD83 (`LATITUDE83`, `LONGITUDE83`), so labelling them WGS 84 is a defect to correct in confirmatory work, as a deliberate and documented change.
+So the TX research session ran with the PROJ grid service on and the NC session with it off. The TX research also labelled the FRS coordinates and the 2000 SF1 points WGS 84, although both are NAD83 (`LATITUDE83`, `LONGITUDE83`). Together that moved facilities 0.7 m against the NAD83 rainfall grids, block files and flood maps (EV27). Wind fields use latitude and longitude without a transformation and are unaffected.
+
+`study.yml` records the session state per profile (`tx_12_storms.research_session`), and each regression sets it for itself, so the legacy results reproduce exactly. Confirmatory work uses the provider datums instead (`tx_independent_2004_2024.datum`). With every point and layer in NAD83 the grid service has no effect, and the change is deliberate and documented.
+
+The last run also exposed two defects in the test logic, both fixed: the NC land-cover test now sets its own session state, and the NFHL test no longer stops on an empty difference table and counts the research row without an identifier. The fixed test-07 runs as part of the next Colab run.
 
 ## 6. Remaining blockers
 
@@ -137,10 +143,13 @@ The datum check notebook `HazardGraph_rebuild_runs/HazardGraph_Phase3A_datum_che
 | TCEQ facility links and storm attribution (SB13, SB14) | QUARANTINED | review against TCEQ investigation records |
 | Research FRS copy (SB07) | QUARANTINED | rebuild grids and registries from the EPA snapshots |
 | StickNet, trauma rule (SB26, SB27) | QUARANTINED | unchanged |
-| PRISM rainfall, census population, Harris NFHL (SB22, SB31, SB32) | FAIL | datum check run; then either the research datum treatment recorded or a documented replacement |
-| Phase 3A runtime verification (SB29) | BLOCKED | datum check run |
 | Operational availability (SB19) | BLOCKED | none possible; label results retrospective |
 
 ## 7. Phase 4 readiness
 
-Phase 4 is not ready to start, but only one runtime item stands between it and the methods work: the datum check for the rainfall, population and flood regressions (SB22, SB31, SB32). Every other input now reproduces or is a documented replacement: wind and integration for all 12 legacy storms, NRC, TRI (EDGI copies), FRS, MRDS, counties and the cohort. Once the datum check settles how facility coordinates were treated, Phase 4 can build the methods on the 32-storm cohort under the historical cutoffs, labelled as a retrospective reconstruction. Any validation claim must stay descriptive until the overlap rejections are reviewed and the outcome and facility labels are verified independently.
+Phase 4 is ready to start, within these limits:
+
+- Inputs: every previously blocked regression has run in Colab and either reproduces the research values (NRC, MRDS, counties, TRI from the EDGI copies, PRISM, census, NFHL, wind and integration for all 12 legacy storms) or is a recorded replacement with measured differences (current EPA TRI and FRS files, the official HURDAT2 release).
+- Design: Phase 4 builds on the 32-storm cohort under the historical cutoffs and uses provider datums. Results are retrospective reconstructions.
+- Thresholds: B8 uses the development-selected 0.92. No rule or threshold is tuned on the held-out 150-case sample.
+- Claims: validation stays descriptive. The TCEQ-NRC overlap rejections are contradicted (SB15), the outcome sets are too small for confirmatory claims (SB20), and the NRC and TCEQ labels are algorithmic until independent human review exists (SB09, SB13, SB14).

@@ -54,3 +54,4 @@ digest,CRAN,,none (new sha256 checksums),02_utils,unverified,required by 01-05 (
 curl,CRAN,,"indirect (httr, googledrive)",03_acquire,unverified,required by 01-05 (acquisition group); presence in archive unverified
 build environment,system,,"R 4.3.3, Ubuntu 24.04 noble, GDAL 3.8.4, PROJ 9.4.0, GEOS 3.12.1",phase 2 tests,unverified,R version differs from the 4.6.2 Colab target; runtime report records the mismatch
 weathermetrics,GitHub geanders/weathermetrics (CRAN 1.2.2),1.2.2 at tag commit 52643efaa2dda36632fc721815913d14e1a7c5bf,stormwindmodel dependency,09_exposure,not recorded,Phase 3: wind unit conversions inside stormwindmodel; tag matches the CRAN release
+withr,CRAN,3.0.3 (research archive),,tests/logic,yes,testthat dependency; restores the PROJ grid setting after a test

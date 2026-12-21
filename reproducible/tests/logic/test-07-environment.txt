@@ -63,6 +63,7 @@ test_that("land-cover composition reproduces a known raster and the configured c
 })
 
 test_that("land-cover features reproduce the frozen Mecklenburg table", {
+  was <- sf::sf_proj_network(); hg_proj_network(isTRUE(hg_config("nc_ian_2022")$universal$runtime$proj_network)); withr::defer(hg_proj_network(was))   # NC research session: grid service off
   cfg <- hg_config("nc_ian_2022"); tri <- rd(fx("drive", "nc_tri_facility_fips_2022.csv")); tri <- tri[tri$county_geoid == "37119", ]
   tri$latitude <- as.numeric(tri$latitude); tri$longitude <- as.numeric(tri$longitude)
   x <- hg_cdl_composition(hg_points(tri), fx("drive", "CDL_2022_37119_tiger_buffer1500m.tif"), cfg$profile$buffers_m, hg_cdl_classes(cfg$profile$environment$cdl_classes))
@@ -98,6 +99,10 @@ storm_points <- function(s) {
   sf::st_as_sf(data.frame(id = w$gridid, lon = as.numeric(w$glon), lat = as.numeric(w$glat)), coords = c("lon", "lat"), crs = 4326)
 }
 legacy_storms <- vapply(hg_config("tx_12_storms")$profile$storms, function(z) z$id, "")
+research_session <- function() {   # the research TX session ran with the PROJ grid service on (EV27); restored when the test ends
+  rs <- hg_config("tx_12_storms")$profile$research_session; was <- sf::sf_proj_network(); hg_proj_network(isTRUE(rs$proj_network))
+  withr::defer(hg_proj_network(was), envir = parent.frame()); rs
+}
 
 test_that("the datum treatment of facility points is recorded for the session", {
   w <- rd(fx("p3", "wind_AL092007.csv"))[1:500, ]; ll <- data.frame(lon = as.numeric(w$glon), lat = as.numeric(w$glat))
@@ -110,7 +115,7 @@ test_that("the datum treatment of facility points is recorded for the session", 
 })
 
 test_that("PRISM daily archives reproduce the research storm rainfall at every facility", {
-  pd <- sn("prism"); out <- list(); err <- character()
+  pd <- sn("prism"); rs <- research_session(); out <- list(); err <- character()
   for (s in legacy_storms) {
     r <- tryCatch(rd(fx("p3", paste0("rain_", s, ".csv"))), condition = function(e) NULL); if (is.null(r)) next
     res <- tryCatch({
@@ -136,34 +141,36 @@ test_that("PRISM daily archives reproduce the research storm rainfall at every f
 
 test_that("decennial census blocks reproduce the research population within 1 km", {
   cs <- hg_config("tx_independent_2004_2024")$profile$census; files <- c("2000" = "txgeo_uf1.zip", "2010" = "SRC27_tabblock2010_48_pophu.zip", "2020" = "SRC28_tl_2020_48_tabblock20.zip")
+  testthat::skip_if_not(file.exists(file.path(SNAP, files[["2000"]])), "snapshot not available: census files"); rs <- research_session()
   out <- list(); blocks <- list(); err <- character()
   for (s in legacy_storms) {
     r <- tryCatch(rd(fx("p3", paste0("population_", s, ".csv"))), condition = function(e) NULL); if (is.null(r)) next
     res <- tryCatch({
       v <- as.character(r$census_year[1]); vr <- hg_vintage(as.Date(rd(fx("p3", paste0("rain_", s, ".csv")))$rain_start[1]), c(2000, 2010, 2020))
       if (is.null(blocks[[v]])) blocks[[v]] <- suppressMessages(hg_census_blocks(sn(files[[v]]), as.integer(v), cs$state_totals[[v]], cs$sf1_positions))
-      if (v == "2000" && is.null(blocks[["2000_wgs84"]])) blocks[["2000_wgs84"]] <- suppressMessages(hg_census_blocks(sn(files[["2000"]]), 2000L, cs$state_totals[["2000"]], cs$sf1_positions, point_crs = 4326))
+      if (v == "2000" && is.null(blocks[["2000_research"]])) blocks[["2000_research"]] <- suppressMessages(hg_census_blocks(sn(files[["2000"]]), 2000L, cs$state_totals[["2000"]], cs$sf1_positions, point_crs = rs$census_2000_point_epsg))
       p <- storm_points(s); m <- match(r$REGISTRY_ID, p$id); ref <- as.numeric(r$population_1km); x <- hg_population_within(p, blocks[[v]], 1000, 5070)[m]
-      xa <- if (v == "2000") hg_population_within(p, blocks[["2000_wgs84"]], 1000, 5070)[m] else x
-      out[[s]] <- data.frame(storm_id = s, vintage = v, rule_vintage = vr, facilities = nrow(r), matched = sum(!is.na(m)), differing = sum(x != ref, na.rm = TRUE),
-                             max_abs_diff = max(abs(x - ref), na.rm = TRUE), sum_research = sum(ref), sum_rebuilt = sum(x, na.rm = TRUE), differing_points_as_wgs84 = sum(xa != ref, na.rm = TRUE))
+      xa <- if (v == "2000") hg_population_within(p, blocks[["2000_research"]], 1000, 5070)[m] else x
+      out[[s]] <- data.frame(storm_id = s, vintage = v, rule_vintage = vr, facilities = nrow(r), matched = sum(!is.na(m)), max_abs_diff_provider_datum = max(abs(x - ref), na.rm = TRUE), differing_provider_datum = sum(x != ref, na.rm = TRUE), differing_research_datum = sum(xa != ref, na.rm = TRUE),
+                             sum_research = sum(ref), sum_research_datum = sum(xa, na.rm = TRUE))
       list(v = v, vr = vr, m = m, x = x, xa = xa, ref = ref)
     }, error = function(e) { err[s] <<- conditionMessage(e); NULL })
     if (is.null(res)) next
     expect_equal(as.integer(res$v), res$vr, label = paste(s, "vintage")); expect_false(anyNA(res$m), label = s)
-    expect_true(isTRUE(all.equal(res$x, res$ref)) || isTRUE(all.equal(res$xa, res$ref)), label = paste(s, "population (either point datum)"))
+    expect_equal(res$xa, res$ref, label = paste(s, "population under the research datum treatment"))
   }
   record(do.call(rbind, out), "census_population_regression"); if (length(err)) record(data.frame(storm_id = names(err), error = err), "census_population_errors")
   expect_length(err, 0)
 })
 
 test_that("the archived Harris County NFHL reproduces the research Harvey flood zones", {
-  z <- sn("SRC25_NFHL_48201C.zip"); shp <- grep("S_FLD_HAZ_AR\\.shp$", utils::unzip(z, list = TRUE)$Name, value = TRUE); expect_length(shp, 1)
-  zones <- sf::st_read(paste0("/vsizip/", z, "/", shp), quiet = TRUE); f <- rd(fx("p3", "flood_harvey.csv")); f <- f[f$GEOID == "48201", ]
+  z <- sn("SRC25_NFHL_48201C.zip"); rs <- research_session(); shp <- grep("S_FLD_HAZ_AR\\.shp$", utils::unzip(z, list = TRUE)$Name, value = TRUE); expect_length(shp, 1)
+  zones <- sf::st_read(paste0("/vsizip/", z, "/", shp), quiet = TRUE); f <- rd(fx("p3", "flood_harvey.csv")); f <- f[f$GEOID %in% "48201", ]
+  noid <- sum(is.na(f$gridid)); f <- f[!is.na(f$gridid), ]   # research rows without a facility identifier cannot be compared; counted
   p <- storm_points("AL092017"); p <- p[p$id %in% f$gridid, ]
-  j <- hg_flood_zones(p, zones, p$id); key <- function(a, b, c) paste(a, b, c); kr <- key(f$gridid, f$FLD_ZONE, f$SFHA_TF); ks <- key(j$id, j$FLD_ZONE, j$SFHA_TF)
-  record(data.frame(research_rows = nrow(f), snapshot_rows = nrow(j), agreeing = length(intersect(kr, ks)), research_points = length(unique(f$gridid)), snapshot_points = length(unique(j$id)),
-                    zone_effective = paste(unique(zones$DFIRM_ID), collapse = ";")), "nfhl_harris_regression")
-  record(rbind(data.frame(side = "research_only", key = setdiff(kr, ks)), data.frame(side = "snapshot_only", key = setdiff(ks, kr))), "nfhl_harris_differences")
-  expect_setequal(ks, kr)
+  j <- hg_flood_zones(p, zones, p$id); key <- function(a, b, c) paste(a, b, c); kr <- unique(key(f$gridid, f$FLD_ZONE, f$SFHA_TF)); ks <- unique(key(j$id, j$FLD_ZONE, j$SFHA_TF))
+  record(data.frame(research_rows = nrow(f) + noid, research_rows_without_id = noid, research_points = length(unique(f$gridid)), snapshot_points = length(unique(j$id)),
+                    agreeing = length(intersect(kr, ks)), research_only = length(setdiff(kr, ks)), snapshot_only = length(setdiff(ks, kr)), zone_effective = paste(unique(zones$DFIRM_ID), collapse = ";")), "nfhl_harris_regression")
+  d <- c(setdiff(kr, ks), setdiff(ks, kr)); record(data.frame(side = rep(c("research_only", "snapshot_only"), c(length(setdiff(kr, ks)), length(setdiff(ks, kr)))), key = d), "nfhl_harris_differences")
+  expect_setequal(ks, kr); expect_lte(noid, 1)
 })
