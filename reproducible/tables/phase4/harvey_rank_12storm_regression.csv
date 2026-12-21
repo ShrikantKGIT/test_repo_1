@@ -1,0 +1,5 @@
+method,research,replicated_differing,exact_differing_listed,exact_differing_storm,max_inverted_gap
+hazardgraph,hazard_rank,0,1,5837,1.11022302462516e-16
+environmental,environmental_rank,0,1,5845,1.11022302462516e-16
+release_environmental,release_rank,0,2,5133,1.11022302462516e-16
+release_hazardgraph,release_history_rank,0,1,5128,1.11022302462516e-16

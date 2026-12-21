@@ -1,6 +1,6 @@
 # Phase 4 report: historical evidence and scoring
 
-Date: 2026-12-21. Code: commit 9c28aeb (modules 11 and 12) and the follow-up commit with this report. Colab run: `phase4_20261221T192018Z` (R 4.6.2, PROJ grid service off, pinned grids). Paper tables: `tables/phase4/`. Records: `manifests/phase4_verification.csv`, SB38-SB40, SC29-SC32.
+Date: 2026-12-21. Code: commit 9c28aeb (modules 11 and 12) and the follow-up commits with this report. Colab runs: `phase4_20261221T192018Z` (cohort and tests) and `phase4_20261221T225434Z` (corrected Harvey test), R 4.6.2, PROJ grid service off, pinned grids. Paper tables: `tables/phase4/`. Records: `manifests/phase4_verification.csv`, SB38-SB40, SC29-SC32.
 
 All results are retrospective reconstructions from current provider archives. Every registry link and storm attribution behind the historical score L is an algorithmic candidate, and B8 = 0.92 is provisional. Nothing here is a prospective prediction or an empirical validation.
 
@@ -49,7 +49,7 @@ The original analysis reproduces from the research inputs:
 - Scores and priorities: W, R, C, P, L_min and L_max identical; E within 1.1e-16 and L_nom within 2.2e-16 of `priority_priority`.
 - Historical signal and uncertain facilities equal the research `priority_audit`.
 
-Harvey ranks: of the 88 listed facilities, exact ranks differ from the research ranks for 1 facility (combined), 1 (environmental), 2 (release) and 1 (release with history); industrial ranks are identical. The research ranked floating-point sums, so two facilities with mathematically equal scores could be ordered by rounding noise; module 12 compares exact fractions and breaks true ties by registry identifier. The first test required identical ranks and failed; the corrected test checks that the research ranks follow from the research doubles and that every rank change is a floating-point tie. Its Colab confirmation is P4-07.
+Harvey ranks: of the 88 listed facilities, exact ranks differ from the research ranks for 1 facility (combined), 1 (environmental), 2 (release) and 1 (release with history); industrial ranks are identical. The research ranked floating-point sums, so two facilities with mathematically equal scores could be ordered by rounding noise; module 12 compares exact fractions and breaks true ties by registry identifier. The first test required identical ranks and failed; the corrected test checks that the research ranks follow from the research doubles and that every rank change is a floating-point tie. Run `phase4_20261221T225434Z` confirms both (P4-07, P4-11): the research doubles reproduce all four listed rankings exactly, and across all 74,129 Harvey facilities the exact ranks move 5,128-5,845 facilities, every one inside a tie whose rounded scores differ by at most 1.1e-16 (`harvey_rank_12storm_regression.csv`). About 7-8% of Harvey's research ranks were therefore set by rounding noise rather than the registry-identifier rule.
 
 ## 4. Original against corrected results (12 legacy storms)
 
@@ -66,14 +66,14 @@ Top-50 overlap of the HazardGraph ranking between original and corrected results
 ## 5. Tests
 
 - Build environment: 150 tests, 1,009 expectations, 0 failures, 32 skipped.
-- Colab (commit 9c28aeb): 57 tests, 692 expectations, 56 pass, 1 fail (the Harvey rank expectation, corrected in the follow-up commit).
+- Colab (commit 9c28aeb): 57 tests, 692 expectations, 56 pass, 1 fail (the Harvey rank expectation).
+- Colab (commit 05d5994, notebook v3, test-12): 7 tests, 70 expectations, 0 failures with the corrected expectation.
 - Inputs: 236 fixtures (md5), 7 PROJ grids (sha256), 16 EDGI TRI archives (md5 equal to Zenodo record 14649149) and all 247 cohort PRISM days. Two inputs were left out by the notebook's input filter and were extracted in the session: three PRISM packages and the Harvey days in `HG_sources_15.zip`. Notebook v3 includes both.
 
 ## 6. Remaining blockers
 
 | Blocker | State | Gate |
 | --- | --- | --- |
-| Harvey rank regression (P4-07) | PENDING | Colab run of the corrected test |
 | Historical contributions as verified evidence (SB40) | QUARANTINED | human verification of the links (SB36) |
 | Exact ranking under 1/sqrt(D) (SB39) | PENDING | algebraic comparison in 13_certification |
 | B8 threshold 0.92 (SB11) | PROVISIONAL | validation against human-verified matches |
@@ -82,4 +82,4 @@ Top-50 overlap of the HazardGraph ranking between original and corrected results
 
 ## 7. Readiness for Phase 5
 
-Phase 5 has not started. It can start once P4-07 passes. It inherits candidate-based L (SB40), the provisional B8 threshold and inexact 1/sqrt(D) rankings, which the certification module must compare algebraically.
+Phase 5 has not started. Every Phase 4 check passes, so it can start. It inherits candidate-based L (SB40), the provisional B8 threshold and inexact 1/sqrt(D) rankings, which the certification module must compare algebraically.
