@@ -205,6 +205,14 @@ hg_mrds <- function(archive, counties, crs, state_fips, state_abbr, target = NUL
   list(data = y, reconciliation = rec)
 }
 
+# Registry creation date with the same two-digit-year pivot as hg_frs_year; creation is not evidence of operation
+hg_frs_date <- function(create_date, pivot = 26L) {
+  d <- toupper(trimws(create_date)); y <- hg_frs_year(d, pivot)$registry_year
+  old <- Sys.getlocale("LC_TIME"); on.exit(Sys.setlocale("LC_TIME", old)); Sys.setlocale("LC_TIME", "C")
+  md <- ifelse(grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}", d), substr(d, 6, 10), format(as.Date(paste0(substr(d, 1, 6), "-2000"), "%d-%b-%Y"), "%m-%d"))
+  as.Date(ifelse(is.na(y) | is.na(md), NA, paste0(y, "-", md)))
+}
+
 # EPA FRS registry inventory with explicit creation-year handling
 hg_frs_year <- function(create_date, pivot = 26L) {
   d <- toupper(trimws(create_date))

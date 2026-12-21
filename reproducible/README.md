@@ -2,7 +2,7 @@
 
 This folder holds the parameter-driven R `targets` rebuild of the HazardGraph research codebase (`revak18/Hurricane_Risk_Assessment`, baseline commit `83ebfd9`).
 
-**Current status: Phase 3A.** `R/` holds modules 01-10 (setup, utilities, acquisition, facility inventories, incident intake, storms, environment, proximity, exposure and matching). Phase 3A audited the source snapshots, the NRC and TCEQ review packages and the outcome-independent Texas cohort; see `PHASE3A_REPORT.md`, `BUILD_SPEC.md` section 15, `manifests/phase3a_verification.csv` and `manifests/scientific_blocker_status.csv`. Snapshot regressions have run in Colab; the run with pinned PROJ grids is outstanding. Modules 11-18 and the orchestration files do not exist yet.
+**Current status: Phase 4.** `R/` holds modules 01-12 (setup, utilities, acquisition, facility inventories, incident intake, storms, environment, proximity, exposure, matching, historical evidence and scoring); see `BUILD_SPEC.md` section 16 and `manifests/phase4_verification.csv`. Phase 3A audited the source snapshots, the NRC and TCEQ review packages and the outcome-independent Texas cohort; see `PHASE3A_REPORT.md`, `BUILD_SPEC.md` section 15, `manifests/phase3a_verification.csv` and `manifests/scientific_blocker_status.csv`. Phase 3A regressions pass in Colab with pinned PROJ grids. Modules 13-18 and the orchestration files do not exist yet.
 
 | Path | Contents |
 | --- | --- |
@@ -21,6 +21,7 @@ This folder holds the parameter-driven R `targets` rebuild of the HazardGraph re
 | `manifests/phase2_verification.csv` | Phase 2 tests and results |
 | `manifests/phase3_verification.csv` | Phase 3 tests, inputs, expected and observed values, outcomes and verification category |
 | `manifests/phase3a_verification.csv` | Phase 3A checks with method, expected and observed values and outcome |
+| `manifests/phase4_verification.csv` | Phase 4 checks for historical evidence and scoring |
 | `manifests/scientific_blocker_status.csv` | Every scientific blocker as PASS, FAIL, QUARANTINED, PROVISIONAL, PENDING or BLOCKED, with evidence |
 | `manifests/supportable_claims.csv` | Scientific claims as supportable, not supportable or pending on verified evidence, with the records behind each |
 | `manifests/human_verification_summary.csv` | Decisions that need independent human verification, by task, priority and reason (case-level list kept private, EV28) |
@@ -32,7 +33,7 @@ This folder holds the parameter-driven R `targets` rebuild of the HazardGraph re
 | `manifests/bibliography.csv`, `.bib` | Provider and method references |
 | `config/sticknet_harvey.csv` | Provisional Harvey StickNet peak winds (notebook and published-summary record sets) |
 | `tests/logic/` | Executable testthat logic for modules 01-10, kept as text until the test script is assembled; `fixtures.csv` and `fixtures_phase3a.csv` list the private inputs a Colab run downloads |
-| `R/` | Modules 01_setup to 10_matching |
+| `R/` | Modules 01_setup to 12_scoring |
 
 Runtime target: Google Colab R kernel restored from `Colab_R_libraries/colab_r_libraries.zip` (built by `AMADEUS_INSTALLER_for_R_runtime.ipynb`).
 

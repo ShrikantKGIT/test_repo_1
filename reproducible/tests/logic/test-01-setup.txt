@@ -76,7 +76,7 @@ test_that("pinned PROJ grids are refused when a checksum differs", {
 test_that("the claims register cites existing records and rests supportable claims on passed or pending blockers", {
   m <- function(f) rd(file.path(Sys.getenv("HG_ROOT"), "manifests", f)); ref <- function(x) { r <- unlist(strsplit(x[!is.na(x)], "; ")); r[nzchar(r)] }
   cl <- m("supportable_claims.csv"); sb <- m("scientific_blocker_status.csv")
-  ids <- c(sb$blocker_id, m("phase3a_verification.csv")$check_id, m("phase3_verification.csv")$test_id, m("evidence_register.csv")$evidence_id)
+  ids <- c(sb$blocker_id, m("phase3a_verification.csv")$check_id, m("phase3_verification.csv")$test_id, m("phase4_verification.csv")$check_id, m("evidence_register.csv")$evidence_id)
   expect_true(all(c(ref(cl$supported_by), ref(cl$limited_by)) %in% ids)); expect_true(all(cl$state %in% c("SUPPORTABLE", "NOT_SUPPORTABLE", "PENDING")))
   ok <- cl$state == "SUPPORTABLE"; expect_false(any(is.na(cl$supported_by[ok])))
   s <- ref(cl$supported_by[ok]); s <- s[startsWith(s, "SB")]; expect_true(all(sb$status[match(s, sb$blocker_id)] %in% c("PASS", "PENDING")))

@@ -1,0 +1,11 @@
+root,target,kind,drive_file_id,snapshot_name,member,url,bytes,md5,sha256,purpose,tests
+fixtures,refs/processed__environment__environment_all_storms.csv,drive,1w7XkAR91W_mfMBAMxWhNeMaWKUCtNOzE,,,,87718443,,,research 12-storm environment (regression reference),test-11;test-12;cohort
+fixtures,refs/processed__historical_evidence__history_denominators.csv,drive,1L2lZorj92YhIbOq_5B3CGxjaYIDiPRhN,,,,12897530,,,research exposure denominators (regression reference),test-11
+fixtures,refs/processed__historical_evidence__priority_priority.csv,drive,1EmTU9IbdeJbIjpHaKDCOlFj7gVWgfrQP,,,,134631460,,,research priorities (regression reference),test-12;cohort
+snapshots,zenodo/US_2008.zip,url,,,,https://zenodo.org/records/14649149/files/US_2008.zip?download=1,,,,"EPA TRI Basic Plus, EDGI archive (SRC02); md5 checked against the Zenodo record",cohort
+snapshots,zenodo/US_2009.zip,url,,,,https://zenodo.org/records/14649149/files/US_2009.zip?download=1,,,,"EPA TRI Basic Plus, EDGI archive (SRC02); md5 checked against the Zenodo record",cohort
+snapshots,zenodo/US_2010.zip,url,,,,https://zenodo.org/records/14649149/files/US_2010.zip?download=1,,,,"EPA TRI Basic Plus, EDGI archive (SRC02); md5 checked against the Zenodo record",cohort
+snapshots,zenodo/US_2011.zip,url,,,,https://zenodo.org/records/14649149/files/US_2011.zip?download=1,,,,"EPA TRI Basic Plus, EDGI archive (SRC02); md5 checked against the Zenodo record",cohort
+snapshots,zenodo/US_2013.zip,url,,,,https://zenodo.org/records/14649149/files/US_2013.zip?download=1,,,,"EPA TRI Basic Plus, EDGI archive (SRC02); md5 checked against the Zenodo record",cohort
+snapshots,zenodo/US_2015.zip,url,,,,https://zenodo.org/records/14649149/files/US_2015.zip?download=1,,,,"EPA TRI Basic Plus, EDGI archive (SRC02); md5 checked against the Zenodo record",cohort
+snapshots,zenodo/US_2023.zip,url,,,,https://zenodo.org/records/14649149/files/US_2023.zip?download=1,,,,"EPA TRI Basic Plus, EDGI archive (SRC02); md5 checked against the Zenodo record",cohort

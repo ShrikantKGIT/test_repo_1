@@ -21,7 +21,7 @@ fixtures,p3/frs_la_20261104.csv,drive,1hl0FWZ_NsTCnRmfmfZzllOqmwZV5UY-G,,,,39129
 fixtures,p3/frs_nc_20261104.csv,drive,1qa3wcriJOa2ZLWq1AUwkWokZvqnQfCpk,,,,55830381,,,research FRS state snapshot (B8 regeneration; FRS comparison),test-04;test-10
 fixtures,p3/frs_nj_20261104.csv,drive,1DwMF_yOOeYlc-u4P1u7HENhQCTSjhyRS,,,,157044161,,,research FRS state snapshot (B8 regeneration; FRS comparison),test-04;test-10
 fixtures,p3/frs_ny_20261104.csv,drive,1lN0wrA_3kWJSCMt6N4dDDMTgp_vb5ZqI,,,,143052177,,,research FRS state snapshot (B8 regeneration; FRS comparison),test-04;test-10
-fixtures,p3/frs_tx_20261104.csv,drive,1CVBp719BgJjpnxWksIzvdc7quw76CzVw,,,,164340690,,,research FRS state snapshot (B8 regeneration; FRS comparison),test-04;test-10
+fixtures,p3/frs_tx_20261104.csv,drive,1CVBp719BgJjpnxWksIzvdc7quw76CzVw,,,,164340690,,,research FRS state snapshot (B8 regeneration; FRS comparison),test-04;test-10;test-11
 fixtures,p3/population_AL022024.csv,drive,1tbalwT2G0DO6H0ZgymRU9SspRvs8enfi,,,,3915078,,,research storm component (seven-storm environment regression; rainfall and population regressions),test-07;test-09
 fixtures,p3/population_AL092004.csv,drive,1KbWR9dl01MXTNr7LFwppLa3BEcByAMvx,,,,398500,,,research storm component (seven-storm environment regression; rainfall and population regressions),test-07;test-09
 fixtures,p3/population_AL092008.csv,drive,1FKEv3h1O3ZIKN9vWDEBvJS-kyeQ1zDnM,,,,1950606,,,research storm component (seven-storm environment regression; rainfall and population regressions),test-07;test-09

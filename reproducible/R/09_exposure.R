@@ -136,17 +136,29 @@ hg_wind_validation <- function(model, obs, by = c("gridid" = "station")) {
 }
 
 # Facility grid for one storm: registered by the storm year, valid coordinates and within the track distance limit
-hg_storm_grid <- function(frs, track, storm_year, max_km, bounds = list(lat = c(24, 50), lon = c(-125, -66)), pivot = 26L, id = "REGISTRY_ID") {
+hg_storm_grid <- function(frs, track, storm_year, max_km, bounds = list(lat = c(24, 50), lon = c(-125, -66)), pivot = 26L, id = "REGISTRY_ID", storm_start = NULL) {
   y <- hg_frs_year(frs$CREATE_DATE, pivot)
-  g <- data.frame(gridid = frs[[id]], glat = as.numeric(frs$LATITUDE83), glon = as.numeric(frs$LONGITUDE83), registry_year = y$registry_year, registry_year_rule = y$registry_year_rule, stringsAsFactors = FALSE)
+  g <- data.frame(gridid = frs[[id]], glat = as.numeric(frs$LATITUDE83), glon = as.numeric(frs$LONGITUDE83), registry_year = y$registry_year, registry_year_rule = y$registry_year_rule,
+                  registry_date = hg_frs_date(frs$CREATE_DATE, pivot), stringsAsFactors = FALSE)
   g <- g[!is.na(g$glat) & !is.na(g$glon) & g$glat >= bounds$lat[1] & g$glat <= bounds$lat[2] & g$glon >= bounds$lon[1] & g$glon <= bounds$lon[2] & !is.na(g$registry_year), ]
   g <- g[!duplicated(g$gridid), ]
-  g <- hg_facility_eligibility(g, storm_year)
+  g <- if (is.null(storm_start)) hg_facility_eligibility(g, storm_year) else transform(g, eligible = !is.na(registry_date) & registry_date <= as.Date(storm_start))   # date rule: CREATE_DATE on or before the storm start
   g <- g[g$eligible, setdiff(names(g), c("eligible", "eligibility_reason"))]
   g$min_km <- hg_track_min_km(track$latitude, track$longitude, g$glat, g$glon)
   g <- g[g$min_km <= max_km, ]; rownames(g) <- NULL
   message("Storm grid: ", nrow(g), " facilities registered by ", storm_year, " within ", max_km, " km")
   g
+}
+
+# One storm's facility environment from provider inputs: eligible facilities, modelled wind, PRISM rainfall, population within a radius and TRI reporter status
+hg_storm_environment <- function(storm, track, frs, rain_files, blocks, tri_ids, tri_year, census_year, settings, max_km = 200, radius_m = 1000, crs = 5070, point_crs = 4269, land_sea = "model_landmask") {
+  g <- hg_storm_grid(frs, track, as.integer(format(as.Date(storm$start_date), "%Y")), max_km, storm_start = storm$start_date)
+  w <- hg_wind_field(hg_model_track(track), g, settings, land_sea = land_sea)
+  p <- sf::st_as_sf(data.frame(id = g$gridid, lon = g$glon, lat = g$glat), coords = c("lon", "lat"), crs = point_crs)
+  pop <- data.frame(id = g$gridid, population_1km = hg_population_within(p, blocks, radius_m, crs))
+  d <- hg_environment(storm$storm_id, w, hg_rainfall(p, rain_files, g$gridid), pop, tri_ids, tri_year, census_year)
+  d$registry_date <- g$registry_date[match(d$REGISTRY_ID, g$gridid)]
+  hg_environment_qc(d, max(as.numeric(track$wind_kt), na.rm = TRUE) * 0.514444, storm$start_date, max_km)
 }
 
 # Facility-storm environmental table from independently computed components

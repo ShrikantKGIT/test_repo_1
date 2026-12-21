@@ -6,11 +6,10 @@ Date: 2026-12-20, updated 2026-12-21 with three Colab runs and a follow-up (sect
 
 | State | Blockers | Meaning |
 | --- | --- | --- |
-| PASS | 20 | verified with evidence in this phase |
+| PASS | 21 | verified with evidence in this phase |
 | FAIL | 2 | a reported result is contradicted (TCEQ-NRC overlap rejections) or a requirement cannot be met with the data (confirmatory validation power) |
 | QUARANTINED | 11 | data, labels or statistics kept, marked, and excluded from any claim that needs them verified |
 | PROVISIONAL | 1 | B8 threshold 0.92, until validated against human-verified labels |
-| PENDING | 1 | pinned PROJ grids: verified in the build environment, Colab run outstanding |
 | BLOCKED | 2 | operational availability of historical inputs (no information exists); independent human verification (no reviews yet) |
 
 ## 1. Source provenance
@@ -145,7 +144,6 @@ The last run also exposed two defects in the test logic, both fixed: the NC land
 | NRC labels, review statistics, matching metrics, evidence hashes (SB08, SB09, SB10, SB25) | QUARANTINED | two independent human reviews with archived evidence |
 | TCEQ review statistics, facility links, storm attribution, outcome sets (SB12, SB13, SB14, SB16) | QUARANTINED | review against TCEQ investigation records |
 | B8 threshold 0.92 (SB11) | PROVISIONAL | validation against human-verified matches and nonmatches |
-| Pinned PROJ grids (SB35) | PENDING | the Colab run with the grids pinned and the service off |
 | Research FRS copy (SB07) | QUARANTINED | rebuild grids and registries from the EPA snapshots |
 | StickNet, trauma rule (SB26, SB27) | QUARANTINED | unchanged |
 | Operational availability (SB19) | BLOCKED | none possible; label results retrospective |
@@ -166,6 +164,8 @@ Phase 4 has not started. When it does, these limits apply:
 The research Texas session took its WGS 84 to NAD83 shift from the live PROJ grid service. Reproduction now uses local copies instead (`manifests/proj_grids.csv`): the seven NOAA HPGN grids that cover Texas and its neighbouring states, taken from the PROJ-data 1.17.0 release (the release that matches the session's `proj.db`, PROJ_DATA.VERSION 1.17), each with its sha256 and a private copy in `HazardGraph_rebuild_runs/proj_grids`. The PROJ library (9.4.0) and `proj.db` (sha256 `153ec8cd…`) are checked by test-01, and the grid service stays off for every profile (`universal.runtime`).
 
 In the build environment, which has the same PROJ library and database, the pinned grids reproduce the shift the live service gave the research: median 0.709693377951606 m and maximum 0.836258835826707 m for 500 points of `wind_AL092007`, identical to the recorded values, in the test session and in a fresh R process (P3A50).
+
+The Colab run `phase3a_pinned_20261221T160754Z` (R 4.6.2, commit 4e52fad) confirmed this offline: all seven grids match their sha256, 129 tests pass with 0 failures and 7 expected skips, and PRISM rainfall, census population and the Harris NFHL reproduce the research values exactly with the grid service off (P3A59, SB35 PASS).
 
 Two technical findings shaped the code:
 

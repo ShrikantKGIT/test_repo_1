@@ -1,0 +1,100 @@
+per <- data.frame(storm_id = c("AL012004", "AL022005", "AL032006", "AL042007"), storm_start = as.Date(c("2004-08-01", "2005-08-01", "2006-08-01", "2007-08-01")),
+                  storm_end = as.Date(c("2004-08-05", "2005-08-05", "2006-08-05", "2007-08-05")))
+opt <- data.frame(incident_id = c("a", "b", "b", "c", "d", "e"), REGISTRY_ID = c("F1", "F1", "F2", "F2", "F3", "F1"), storm_id = c("AL012004", "AL012004", "AL022005", "AL022005", "AL032006", "AL022005"),
+                  method = "ExplicitName", incident_date = as.Date(c("2004-08-10", "2004-08-20", "2004-08-20", "2006-08-01", "2006-08-10", "2005-09-01")))
+
+test_that("storm periods run from the first to the last best-track fix", {
+  p <- hg_storm_periods(data.frame(storm_id = c("S1", "S1", "S2"), date = c("2004-08-03", "2004-08-01", "2005-01-02")))
+  expect_equal(p$storm_start, as.Date(c("2004-08-01", "2005-01-02"))); expect_equal(p$storm_end, as.Date(c("2004-08-03", "2005-01-02")))
+})
+
+test_that("an incident enters a target only when its date and every attributed storm end precede the target start", {
+  h <- hg_history_options(opt, per, c("AL032006", "AL042007"), data.frame(REGISTRY_ID = c("F1", "F2"), target_storm = "AL042007"))
+  x <- h$options[h$options$target_storm == "AL032006", ]
+  expect_setequal(unique(x$incident_id), c("a", "b", "e"))   # c falls on the cutoff day, d belongs to the target storm
+  expect_equal(sort(unique(h$options$incident_id[h$options$target_storm == "AL042007"])), c("a", "b", "c", "d", "e"))
+  expect_true(all(h$options$incident_date < per$storm_start[match(h$options$target_storm, per$storm_id)]))
+  expect_equal(h$audit$ambiguous_incidents, c(1, 1)); expect_equal(h$audit$relevant_facilities, c(0, 2))
+  expect_true(all(is.na(h$options$in_target_population[h$options$target_storm == "AL032006"]) | !h$options$in_target_population[h$options$target_storm == "AL032006"]))
+  late <- opt; late$storm_id[3] <- "AL032006"; late$incident_date[2:3] <- as.Date("2005-08-20")
+  expect_false("b" %in% hg_history_options(late, per, "AL032006")$options$incident_id)   # one alternative is the target storm, so the whole incident waits
+  expect_error(hg_history_options(transform(opt, storm_id = "AL992099"), per, "AL032006"), "missing from the storm periods")
+})
+
+test_that("exposures, denominators and contributions follow the registry and chronology rules", {
+  g <- data.frame(REGISTRY_ID = c("F1", "F2", "F3"), lat = c(29, 29, 35), lon = c(-95, -95.5, -95), registry_year = c(2000L, 2006L, 2000L), registry_date = as.Date(c("2000-01-01", "2005-08-02", "2000-01-01")))
+  tr <- data.frame(storm_id = rep(per$storm_id, each = 2), date = c("2004-08-01", "2004-08-05", "2005-08-01", "2005-08-05", "2006-08-01", "2006-08-05", "2007-08-01", "2007-08-05"), latitude = 29, longitude = -95)
+  ex <- hg_exposures(g, tr, per$storm_id, 200, per, "year"); expect_false(any(ex$REGISTRY_ID == "F3")); expect_false(any(ex$REGISTRY_ID == "F2" & ex$storm_id %in% c("AL012004", "AL022005")))
+  exd <- hg_exposures(g, tr, per$storm_id, 200, per, "date"); expect_false(any(exd$REGISTRY_ID == "F2" & exd$storm_id == "AL022005"))   # registered one day after the first fix
+  tg <- data.frame(REGISTRY_ID = c("F1", "F2", "F3"), target_storm = "AL042007")
+  d <- hg_denominators(ex, tg, per); expect_equal(d$D, c(3L, 1L, 0L))
+  h <- hg_history_options(opt, per, "AL042007", tg)$options
+  co <- hg_contributions(h, ex, d, "original")
+  expect_equal(co$contributes, co$REGISTRY_ID %in% c("F1", "F2") & paste(co$REGISTRY_ID, co$storm_id) %in% paste(ex$REGISTRY_ID, ex$storm_id))
+  expect_equal(co$contribution[co$contributes], 1 / (1 + co$D[co$contributes])); expect_equal(co$contribution_den[co$contributes], 1 + co$D[co$contributes])
+  expect_equal(unique(co$options_k[co$incident_id == "b"]), 2L)
+  expect_equal(hg_weight(4, "inverse_exposure")$den, 4); expect_false(hg_weight(4, "inverse_square_root")$exact); expect_equal(hg_weight(4, "inverse_square_root")$value, 0.5)
+  a <- hg_history_audit(d, co); expect_equal(a$prior_exposed, 2); expect_equal(a$contributing_options, sum(co$contributes))
+  expect_error(hg_denominators(ex, rbind(tg, tg), per), "Duplicate")
+})
+
+test_that("the rolling options of the 12-storm study regenerate from the research matching and attribution inputs", {
+  ev <- rd(fx("p3", "candidate_evidence_TX.csv")); b8 <- rd(fx("p3", "b8_all.csv")); b8$similarity <- as.numeric(b8$similarity); at <- rd(fx("p3", "attribution_final.csv"))
+  mf <- rd(rf("processed__frs__benchmark__facility_matching_final.csv")); inc <- rd(rf("validation__historical_incidents__national_matching_v5__national_incidents.csv"))
+  tx <- inc[inc$incident_id %in% mf$incident_id[mf$LOCATION_STATE == "TX"], ]; legacy <- hg_config("nrc_national_2004_2025")$profile$matching$address_similarity_threshold
+  o <- hg_history_evidence(ev, b8, legacy, tx, at); expect_equal(unname(attr(o, "edges")[1:2]), c(1649, 430))
+  sel <- rd(rf("processed__frs__benchmark__b8_selected.csv")); sel$similarity <- 1; expect_identical(hg_history_evidence(ev, sel, 0, tx, at)[1:5], o[1:5])
+  tg <- vapply(hg_config("tx_12_storms")$profile$storms, `[[`, "", "id"); per <- hg_storm_periods(rd(fx("p3", "recent_tracks.csv")))
+  h <- hg_history_options(o, per, tg); ref <- rd(rf("processed__historical_evidence__nrc_rolling_options.csv")); ra <- rd(rf("processed__historical_evidence__nrc_rolling_audit.csv"))
+  k <- function(x) sort(paste(x$incident_id, x$REGISTRY_ID, x$storm_id, x$method, x$incident_date, x$storm_start, x$storm_end, x$target_storm))
+  expect_identical(k(h$options), k(ref)); m <- match(ra$target_storm, h$audit$target_storm)
+  for (v in c("historical_incidents", "ambiguous_incidents", "historical_facilities", "assignment_options")) expect_equal(h$audit[[v]][m], as.integer(ra[[v]]), label = v)
+  ta <- rd(rf("processed__historical_evidence__final_temporal_audit.csv")); m <- match(ta$target_storm, h$audit$target_storm)
+  expect_equal(as.character(h$audit$latest_incident[m]), ifelse(ta$latest_incident %in% c("", "NA"), NA, ta$latest_incident))
+  record(h$audit, "history_rolling_audit")
+})
+
+test_that("denominators, exposures and contributions of the 12-storm study reproduce the research tables", {
+  env <- rd(rf("processed__environment__environment_all_storms.csv")); frs <- rd(fx("p3", "frs_tx_20261104.csv")); tr <- rd(fx("p3", "recent_tracks.csv")); se <- rd(fx("p3", "state_exposure.csv"))
+  hp <- hg_config("tx_12_storms")$profile$historical; per <- hg_storm_periods(tr)
+  pop <- unique(data.frame(REGISTRY_ID = env$REGISTRY_ID, target_storm = env$storm_id)[hg_lgl(env$rain_complete) %in% TRUE, ])
+  y <- hg_frs_year(frs$CREATE_DATE); y <- data.frame(REGISTRY_ID = frs$REGISTRY_ID, registry_year = y$registry_year)[!duplicated(frs$REGISTRY_ID), ]
+  grid <- unique(data.frame(REGISTRY_ID = env$REGISTRY_ID, lat = as.numeric(env$glat), lon = as.numeric(env$glon))); grid$registry_year <- y$registry_year[match(grid$REGISTRY_ID, y$REGISTRY_ID)]
+  expect_false(anyDuplicated(grid$REGISTRY_ID) > 0); expect_false(anyNA(grid$registry_year))
+  storms <- per$storm_id[per$storm_id %in% se$storm_id[se$LOCATION_STATE == "TX"] & per$storm_start >= as.Date(hp$earliest_storm_start)]
+  opts <- rd(rf("processed__historical_evidence__nrc_rolling_options.csv")); opts$incident_date <- as.Date(opts$incident_date); opts$storm_start <- as.Date(opts$storm_start); opts$storm_end <- as.Date(opts$storm_end)
+  opts$in_target_population <- hg_lgl(opts$in_target_population)
+  ex <- hg_exposures(grid, tr, storms, hp$exposure_radius_km, per, "year"); den <- hg_denominators(ex, pop, per)
+  rden <- rd(rf("processed__historical_evidence__history_denominators.csv")); expect_equal(nrow(den), hg_config("tx_12_storms")$profile$expected_facility_storm_rows)
+  m <- match(paste(rden$REGISTRY_ID, rden$target_storm), paste(den$REGISTRY_ID, den$target_storm)); expect_false(anyNA(m)); expect_equal(den$D[m], as.integer(rden$D))
+  co <- hg_contributions(opts, ex, den, hp$primary_weighting); ref <- rd(rf("processed__historical_evidence__history_scoring_options.csv"))
+  key <- function(x) paste(x$incident_id, x$REGISTRY_ID, x$storm_id, x$method, x$target_storm); m <- match(key(ref), key(co)); expect_false(anyNA(m))
+  expect_equal(co$eligible_exposure[m], hg_lgl(ref$eligible_exposure)); expect_equal(co$contributes[m], hg_lgl(ref$contributes)); expect_equal(co$D[m], as.integer(ifelse(ref$D %in% c("", "NA"), NA, ref$D)))
+  expect_lt(max(abs(co$contribution[m] - as.numeric(ref$contribution))), 1e-15)
+  a <- hg_history_audit(den, co); ra <- rd(rf("processed__historical_evidence__history_audit.csv")); m <- match(ra$target_storm, a$target_storm)
+  for (v in setdiff(names(ra), "target_storm")) expect_equal(as.numeric(a[[v]][m]), as.numeric(ra[[v]]), label = v)
+  record(a, "history_audit_reproduced")
+})
+
+test_that("candidate evidence is rebuilt from registry rules, B8 and attribution, and stays labelled as candidates", {
+  frs <- data.frame(REGISTRY_ID = c("R1", "R2", "R3"), PRIMARY_NAME = c("ACME CHEMICAL", "BAYOU REFINING", "GULF TERMINAL"), LOCATION_ADDRESS = c("100 MAIN STREET", "2500 RIVER ROAD", "77 DOCK AVE"),
+                    CITY_NAME = c("PORT A", "PORT B", "PORT C"), POSTAL_CODE = "", LATITUDE83 = c("29.0", "29.5", "28.9"), LONGITUDE83 = c("-95.0", "-94.5", "-95.3"), CREATE_DATE = "01-JAN-99", NAICS_CODES = "", PGM_SYS_ACRNMS = "")
+  inc <- data.frame(incident_id = c("i1", "i2", "i3"), workbook_year = 2030, LOCATION_NEAREST_CITY = c("PORT A", "PORT Q", "PORT C"), LOCATION_ADDRESS = c("100 MAIN STREET", "2500 RIVER ROAD", "1 NOWHERE"),
+                    responsible_company = c("ACME CHEMICAL", "BAYOU REFINING", "NOBODY"), incident_date = as.Date(c("2030-08-04", "2030-08-06", "2030-08-06")), LOCATION_STATE = "TX",
+                    DESCRIPTION_OF_INCIDENT = c("LEAK AFTER HURRICANE ALPHA", "FLOODING FROM HURRICANE ALPHA", "UNRELATED"))
+  study <- data.frame(storm_id = "AL012030", name = "ALPHA", start_date = as.Date("2030-08-01"), end_date = as.Date("2030-08-03"))
+  tr <- data.frame(storm_id = "AL012030", date = c("2030-08-01", "2030-08-03"), latitude = 29, longitude = -95); se <- data.frame(storm_id = "AL012030", track_date = as.Date("2030-08-02"), LOCATION_STATE = "TX")
+  cfg <- hg_config("nrc_national_2004_2025")$profile
+  x <- suppressMessages(hg_history_candidates(inc, frs, cfg$matching, 0.92, study, tr, se, cfg$attribution, c("2030-01-01", "2030-12-31")))
+  expect_setequal(x$options$incident_id, c("i1", "i2")); expect_equal(x$options$REGISTRY_ID[x$options$incident_id == "i1"], "R1")
+  expect_equal(x$options$REGISTRY_ID[x$options$incident_id == "i2"], "R2")   # B8: same street address, different city
+  expect_true(all(x$options$link_state == "algorithmic_candidate")); expect_true(all(x$options$b8_threshold_state == "provisional"))
+  expect_false("i2" %in% suppressMessages(hg_history_candidates(inc, frs, cfg$matching, 1.01, study, tr, se, cfg$attribution, c("2030-01-01", "2030-12-31")))$options$incident_id)
+})
+
+test_that("the historical wrapper chains options, exposures, denominators and contributions", {
+  g <- data.frame(REGISTRY_ID = c("F1", "F2"), lat = 29, lon = -95, registry_year = 2000L, registry_date = as.Date("2000-01-01"))
+  tr <- data.frame(storm_id = rep(per$storm_id, each = 2), date = c("2004-08-01", "2004-08-05", "2005-08-01", "2005-08-05", "2006-08-01", "2006-08-05", "2007-08-01", "2007-08-05"), latitude = 29, longitude = -95)
+  h <- hg_history(opt, per, "AL042007", data.frame(REGISTRY_ID = c("F1", "F2"), target_storm = "AL042007"), g, tr, per$storm_id, 200, "original", "date")
+  expect_equal(h$denominators$D, c(3L, 3L)); expect_equal(sum(h$contributions$contributes), 5); expect_equal(h$audit$contributing_incidents, 4)
+})

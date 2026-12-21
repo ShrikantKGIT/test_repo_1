@@ -225,10 +225,10 @@ tables:
     from: [benchmark_150.csv, benchmark_verification_cumulative_v7.csv]
 
   incident_facility_option:
-    module: 10_matching
-    key: [incident_id, facility_id, storm_id, method, target_storm]
-    columns: {incident_id: chr, facility_id: chr, storm_id: chr, method: chr, incident_date: date, storm_start: date, storm_end: date, target_storm: chr, in_target_population: lgl, eligible_exposure: lgl, D: int, contributes: lgl, contribution_num: int, contribution_den: int}
-    note: contribution stored as an exact fraction; the original stored floating 1/(1+D); built in Phase 4 from 10 outputs
+    module: 11_historical
+    key: [incident_id, REGISTRY_ID, storm_id, method, target_storm]
+    columns: {incident_id: chr, REGISTRY_ID: chr, storm_id: chr, method: chr, incident_date: date, storm_start: date, storm_end: date, target_storm: chr, in_target_population: lgl, eligible_exposure: lgl, D: {type: int, nullable: true}, contributes: lgl, weighting: chr, contribution_num: dbl, contribution_den: {type: dbl, nullable: true}, contribution: dbl, options_k: int}
+    note: hg_contributions; every option kept; contribution exact as num/den for rational weightings (den missing for 1/sqrt(D)); links are algorithmic candidates
     from: [history_scoring_options.csv]
 
   incident_storm_attribution:
@@ -247,15 +247,16 @@ tables:
 
   exposure_denominator:
     module: 11_historical
-    key: [facility_id, target_storm]
-    columns: {facility_id: chr, target_storm: chr, D: int}
+    key: [REGISTRY_ID, target_storm]
+    columns: {REGISTRY_ID: chr, target_storm: chr, D: int}
     from: [history_denominators.csv]
 
   priority:
     module: 12_scoring
-    key: [target_storm, facility_id, formulation, weighting]
-    columns: {target_storm: chr, facility_id: chr, formulation: chr, weighting: chr, W: dbl, R: dbl, C: dbl, P: dbl, E_num: int, E_den: int, L_min: chr, L_nom: chr, L_max: chr, D: int, min_track_km: dbl}
-    note: E and L kept as exact rationals (character "num/den") for certification; dbl copies allowed for reporting
+    key: [target_storm, REGISTRY_ID]
+    columns: {target_storm: chr, REGISTRY_ID: chr, formulation: chr, weighting: {type: chr, nullable: true}, W: dbl, R: dbl, C: dbl, P: dbl, E_num: dbl, E_den: dbl, E: dbl, L_min: dbl, L_nom: dbl, L_max: dbl,
+              L_min_exact: {type: chr, nullable: true}, L_nom_exact: {type: chr, nullable: true}, L_max_exact: {type: chr, nullable: true}, L_exact: lgl, D_history: {type: int, nullable: true}, uncertainty: dbl, S_nom: dbl, min_km: dbl}
+    note: hg_priority, one table per formulation and weighting; E exact as E_num/E_den, L exact as "num/den" for rational weightings; dbl copies for reporting
     from: [priority_priority.csv]
 
   assignment_option:

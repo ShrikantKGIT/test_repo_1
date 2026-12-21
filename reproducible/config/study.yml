@@ -446,6 +446,25 @@ profiles:
       sf1_positions: {sumlev: [9, 11], geocomp: [12, 13], state: [30, 31], county: [32, 34], tract: [56, 61], block: [63, 66], pop100: [293, 301], intptlat: [311, 319], intptlon: [320, 329]}
       state_totals: {"2000": 20851820, "2010": 25145561, "2020": 29145505}
       point_method: block representative points, as in the research population step
+    scoring:                                       # corrected scores for the 32-storm cohort (Phase 4): retrospective reconstruction, not prediction or validation
+      facility_rule: registry CREATE_DATE on or before the storm start and a best-track fix within max_track_distance_km
+      max_track_distance_km: 200
+      ready: score_ready                           # environment QC; the 12-storm study scored rain_complete rows
+      exposure_storms: cohort                      # D counts cohort storms that ended before the target start
+      exposure_radius_km: 200
+      exposure_rule: date
+      catalog_years: [2004, 2025]                  # storms an incident may be attributed to
+      attribution_period: ["2004-01-01", "2024-12-31"]
+      b8_threshold: 0.92                           # provisional (development_benchmark.threshold_state); legacy 0.90 reported as sensitivity
+      b8_threshold_state: provisional
+      b8_floor: 0.85
+      link_state: algorithmic_candidate            # registry links and storm attributions are rule outputs, never verified evidence
+      weightings: [original, unweighted, inverse_exposure, inverse_square_root]
+      primary_weighting: original
+      beta: 1
+      budgets: [50, 500]
+      tri_source: SRC02 EDGI archive of EPA TRI Basic Plus (Zenodo 10.5281/zenodo.14649149), md5 checked against the record
+      claim_scope: retrospective reconstruction from current provider archives; not a prospective prediction and not an empirical validation
     tceq_review_2026_12:                           # independent-review package (EV22, EV23)
       files: {consensus: tceq_adjudicated_consensus_127.csv, reviewer_a: tceq_blind_review_reviewer_A.csv, reviewer_b: tceq_blind_review_reviewer_B.csv,
               disagreements: tceq_inter_rater_disagreements.csv, overlap: tceq_nrc_overlap_enriched.csv}
