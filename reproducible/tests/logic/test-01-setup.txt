@@ -41,5 +41,6 @@ test_that("runtime archive is restored only when runtime and package manifest ve
   expect_error(hg_restore_archive(cfg, mk(as.character(getRversion()), "noble", cfg$universal$runtime$amadeus_commit, c(amadeus = "1.2.3", fakepkg = "0.2")), tempfile()), "does not match its manifest")
   bad <- hg_archive_check(hg_config("nc_ian_2022"), mk("4.6.2", "jammy", "deadbeef", c(amadeus = "1.2.3")))
   expect_false(bad$compatible); expect_match(bad$reason, "os"); expect_match(bad$reason, "amadeus")
-  expect_error(hg_restore_archive(hg_config("nc_ian_2022"), good, tempfile()), "rejected")
+  other_r <- mk("3.0.0", "noble", cfg$universal$runtime$amadeus_commit, c(amadeus = "1.2.3", fakepkg = "0.1"))   # an R version no runtime uses
+  expect_error(hg_restore_archive(cfg, other_r, tempfile()), "rejected")
 })
