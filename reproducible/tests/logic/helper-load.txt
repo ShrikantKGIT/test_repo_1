@@ -15,4 +15,4 @@ SNAP <- Sys.getenv("HG_SNAPSHOTS"); OUT <- Sys.getenv("HG_OUT")
 sn <- function(...) { p <- file.path(SNAP, ...); testthat::skip_if_not(nzchar(SNAP) && file.exists(p), paste("snapshot not available:", basename(p))); p }
 record <- function(x, name) { if (nzchar(OUT)) utils::write.csv(x, file.path(OUT, paste0(name, ".csv")), row.names = FALSE, na = ""); invisible(x) }
 pkg <- function(...) fx("p3a", "blocker", "resolution", "out", ...)
-invisible(hg_proj_network(FALSE))
+invisible(hg_proj_network(identical(Sys.getenv("HG_PROJ_NETWORK"), "1")))   # off unless a run asks for the PROJ grid service

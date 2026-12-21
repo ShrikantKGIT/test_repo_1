@@ -99,6 +99,16 @@ storm_points <- function(s) {
 }
 legacy_storms <- vapply(hg_config("tx_12_storms")$profile$storms, function(z) z$id, "")
 
+test_that("the datum treatment of facility points is recorded for the session", {
+  w <- rd(fx("p3", "wind_AL092007.csv"))[1:500, ]; ll <- data.frame(lon = as.numeric(w$glon), lat = as.numeric(w$glat))
+  tr <- function(crs) sf::st_coordinates(sf::st_transform(sf::st_as_sf(ll, coords = c("lon", "lat"), crs = crs), 5070))
+  d <- sqrt(rowSums((tr(4326) - tr(4269))^2))
+  g <- terra::geom(terra::project(terra::vect(ll, geom = c("lon", "lat"), crs = "EPSG:4326"), "EPSG:4269"))[, c("x", "y")]
+  e <- sqrt(((g[, 1] - ll$lon) * 111320 * cos(ll$lat * pi / 180))^2 + ((g[, 2] - ll$lat) * 110540)^2)
+  record(data.frame(proj_network = sf::sf_proj_network(), sf_median_shift_m = stats::median(d), sf_max_shift_m = max(d), terra_median_shift_m = stats::median(e), terra_max_shift_m = max(e)), "datum_shift_check")
+  expect_true(all(is.finite(d)) && all(is.finite(e)))
+})
+
 test_that("PRISM daily archives reproduce the research storm rainfall at every facility", {
   pd <- sn("prism"); out <- list(); err <- character()
   for (s in legacy_storms) {
