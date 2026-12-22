@@ -28,6 +28,11 @@ test_that("the cohort certification study produces every table and its guarantee
   h <- hg_study_headlines(r, "test", 5); x <- r$certification[r$certification$weighting == "original" & r$certification$beta == 1 & r$certification$formulation == "consequence", ]
   expect_equal(h$numerator[h$headline == "H02" & h$formulation == "consequence"], sum(x$guaranteed5)); expect_equal(h$denominator[h$headline == "H01" & h$formulation == "consequence"], NA_real_)
   expect_equal(h$numerator[h$headline == "H01" & h$formulation == "consequence"], sum(pmin(5, x$facilities)))
+  cf <- cfg; cf$max_component_rows <- 1; rc <- suppressMessages(hg_certification_study(env, co, cf, per))   # storms whose components exceed the enumeration cap are recorded, not certified
+  expect_null(rc$certification); expect_equal(nrow(rc$limitations), 2 * 2 * 2); expect_true(all(grepl("state expansion exceeds 1 rows \\(component of [0-9]+ incidents", rc$limitations$message)))
+  t2 <- r; t2$limitations <- rc$limitations[rc$limitations$target_storm == "S2", ]; h2 <- hg_study_headlines(t2, "test", 5)
+  expect_equal(h2$numerator[h2$headline == "H25"], 1); expect_equal(h2$denominator[h2$headline == "H25"], 2); expect_false("H25" %in% h$headline)
+  sc <- suppressMessages(hg_certification_supplement(env, co, cf, data.frame(target_storm = character(), REGISTRY_ID = character(), D = integer()))); expect_equal(nrow(sc$limitations), 2 * 2)
 })
 
 test_that("missing-candidate budgets widen the conservative bounds monotonically", {

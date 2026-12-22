@@ -55,9 +55,11 @@ hg_certification_study <- function(env, contributions, cfg, periods = NULL, posi
   co <- contributions; ks <- unlist(cfg$ks); pw <- cfg$primary; g_all <- hg_assignment_graph(co)
   sc <- list(consequence = hg_environment_score(env, "consequence", cfg$ready), release = hg_environment_score(env, "release", cfg$ready))
   B <- lapply(stats::setNames(unlist(cfg$weightings), unlist(cfg$weightings)), function(w) hg_history_bounds(co, w))
-  one <- function(s) { out <- list(); fac <- list(); G <- if (any(g_all$target_storm == s)) hg_storm_states(g_all, s) else list(); t0 <- Sys.time()
+  one <- function(s) { out <- list(); fac <- list(); t0 <- Sys.time()
     add <- function(n, x) if (!is.null(x) && nrow(x)) out[[n]] <<- rbind(out[[n]], x[setdiff(names(x), "pos")])
     lim <- function(s, f, w, b, e) add("limitations", data.frame(target_storm = s, formulation = f, weighting = w, beta = b, message = conditionMessage(e)))
+    G <- if (any(g_all$target_storm == s)) tryCatch(hg_storm_states(g_all, s, cfg$max_component_rows %||% 250000), error = function(e) e) else list()
+    if (inherits(G, "error")) { for (f in names(sc)) for (w in names(B)) lim(s, f, w, 1, G); log("Not certified ", s, ": ", conditionMessage(G)); return(out) }   # recorded, not certified
     add("solver_states", data.frame(target_storm = s, components = length(G), brute_checked = sum(!is.na(ok <- vapply(G, function(x) hg_states_agree(x, x$rows), NA))), brute_failed = sum(ok %in% FALSE)))
     for (f in names(sc)) { E <- sc[[f]][sc[[f]]$target_storm == s, ]
       for (w in names(B)) { p <- hg_priority(E, B[[w]]); r <- tryCatch(hg_certify_storm(p, G, w, ks), error = function(e) e)
@@ -89,7 +91,7 @@ hg_certification_study <- function(env, contributions, cfg, periods = NULL, posi
   storms <- sort(unique(sc$consequence$target_storm)); cores <- min(cfg$cores %||% 1L, length(storms))
   res <- if (cores > 1) parallel::mclapply(storms, one, mc.cores = cores, mc.preschedule = FALSE) else lapply(storms, one)
   bad <- vapply(res, inherits, NA, "try-error"); if (any(bad)) stop("Certification failed for ", paste(storms[bad], collapse = ", "), ": ", as.character(res[[which(bad)[1]]]))
-  hg_study_outcomes(hg_combine(res), cfg, co, env, periods, positives)
+  o <- hg_combine(res); if (is.null(o$certification)) return(o); hg_study_outcomes(o, cfg, co, env, periods, positives)
 }
 
 # Missing-candidate budgets (research cell 308): conservative bounds when up to m true incidents are absent from the candidate sets, each able to add one weighted
@@ -111,10 +113,13 @@ hg_miss_budget <- function(p, D, weighting = "original", budgets = c(0, 1, 2, 5)
 hg_certification_supplement <- function(env, contributions, cfg, D, outcomes = NULL, reference = NULL, log = message) {
   co <- contributions; ks <- unlist(cfg$ks); w <- cfg$primary; g_all <- hg_assignment_graph(co); B <- hg_history_bounds(co, w)
   sc <- list(consequence = hg_environment_score(env, "consequence", cfg$ready), release = hg_environment_score(env, "release", cfg$ready))
-  one <- function(s) { out <- list(); fac <- list(); G <- if (any(g_all$target_storm == s)) hg_storm_states(g_all, s) else list(); t0 <- Sys.time()
+  one <- function(s) { out <- list(); fac <- list(); t0 <- Sys.time()
     add <- function(n, x) if (!is.null(x) && nrow(x)) out[[n]] <<- rbind(out[[n]], x)
+    G <- if (any(g_all$target_storm == s)) tryCatch(hg_storm_states(g_all, s, cfg$max_component_rows %||% 250000), error = function(e) e) else list()
+    if (inherits(G, "error")) { add("limitations", data.frame(target_storm = s, formulation = names(sc), weighting = w, beta = 1, message = conditionMessage(G))); return(out) }
     ninc <- length(unique(co$incident_id[co$target_storm == s & co$contributes]))
-    for (f in names(sc)) { p <- hg_priority(sc[[f]][sc[[f]]$target_storm == s, ], B); r <- hg_certify_storm(p, G, w, ks); ct <- r$cert; fac[[f]] <- ct
+    for (f in names(sc)) { p <- hg_priority(sc[[f]][sc[[f]]$target_storm == s, ], B); r <- tryCatch(hg_certify_storm(p, G, w, ks), error = function(e) e)
+      if (inherits(r, "error")) { add("limitations", data.frame(target_storm = s, formulation = f, weighting = w, beta = 1, message = conditionMessage(r))); next }; ct <- r$cert; fac[[f]] <- ct
       add("nominal_attainability", hg_nominal_attainability(r, G)); outside <- function(ct) which(ct$nominal_rank < ct$lower_rank | ct$nominal_rank > ct$upper_rank)
       o <- outside(ct); if (length(o) && any(ct$method[o] != "exact")) { r <- hg_certify_storm(p, G, w, ks, extra = o); ct <- r$cert; fac[[f]] <- ct; o <- outside(ct) }   # exact bounds for these
       if (length(o)) { ex <- hg_exhaustive_ranks(r, G, o, cfg$exhaustive_joint_states); il <- requireNamespace("lpSolve", quietly = TRUE)
@@ -170,6 +175,9 @@ hg_study_headlines <- function(t, cohort, k = 50) {
   if (!is.null(t$solver_ilp)) row("H21", "integer program agrees with certified bounds", "consequence", sum(t$solver_ilp$agree), sum(t$solver_ilp$checked), "facilities", "sum over storms", "solver_ilp")
   if (!is.null(t$solver_replay)) row("H22", "bound witnesses replay", "both", sum(t$solver_replay$agree), sum(t$solver_replay$replayed), "facilities", "sum over storms", "solver_replay")
   if (!is.null(t$solver_states)) row("H23", "components enumerated without disagreement", "both", sum(t$solver_states$brute_checked) - sum(t$solver_states$brute_failed), sum(t$solver_states$components), "components", "sum over storms", "solver_states")
+  cap <- t$limitations[grepl("state expansion", t$limitations$message), ]
+  if (!is.null(cap) && nrow(cap)) row("H25", "storms not certified: component state expansion exceeds the enumeration cap", "both", length(unique(cap$target_storm)),
+                                      length(unique(c(ce$target_storm, cap$target_storm))), "storms", "count", "limitations")
   if (!is.null(t$leave_one_out)) row("H24", "single-incident removals that change the nominal top k", "consequence", sum(t$leave_one_out$incidents_changing_topk), sum(t$leave_one_out$incidents), "incident removals", "sum over storms", "leave_one_out")
   h
 }

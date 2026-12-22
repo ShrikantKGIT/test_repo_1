@@ -24,7 +24,8 @@ hg_component_states <- function(a, max_rows = 250000) {
   g <- split(seq_len(nrow(a)), a$incident_id); f <- match(a$REGISTRY_ID, ids)
   S <- matrix(0L, 1, length(ids)); W <- matrix(0L, 1, 0)
   for (j in g) {
-    n <- nrow(S); if (n * length(j) > max_rows) stop("Component state expansion exceeds ", max_rows, " rows")
+    n <- nrow(S); if (n * length(j) > max_rows) stop(sprintf("Component state expansion exceeds %s rows (component of %d incidents, %d facilities, %d options; up to 10^%.1f assignments)",
+                                                             format(max_rows, scientific = FALSE), length(g), length(ids), nrow(a), sum(log10(lengths(g)))))
     B <- S[rep(seq_len(n), times = length(j)), , drop = FALSE]; V <- cbind(W[rep(seq_len(n), times = length(j)), , drop = FALSE], rep(j, each = n))
     k <- rep(f[j], each = n); h <- which(!is.na(k)); B[cbind(h, k[h])] <- B[cbind(h, k[h])] + 1L
     keep <- !duplicated(B); S <- B[keep, , drop = FALSE]; W <- V[keep, , drop = FALSE]

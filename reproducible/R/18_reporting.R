@@ -91,12 +91,12 @@ hg_claims_register <- function(headlines, cfg, artifact = "tables/headline_findi
   fn <- c(H01 = "hg_certify_storm", H02 = "hg_certify_storm", H03 = "hg_certify_storm", H04 = "hg_certify_storm", H05 = "hg_certify_storm", H06 = "hg_certify_storm",
           H07 = "hg_turnover", H08 = "hg_turnover", H09 = "hg_turnover", H10 = "hg_turnover; hg_monte_carlo", H11 = "hg_turnover; hg_monte_carlo", H12 = "hg_turnover; hg_monte_carlo",
           H13 = "hg_monte_carlo", H14 = "hg_turnover", H15 = "hg_certify_storm", H16 = "hg_certification_study", H17 = "hg_certify_storm", H18 = "hg_recall", H19 = "hg_leakage_audit",
-          H20 = "hg_cert_keys", H21 = "hg_ilp_bounds", H22 = "hg_replay_bounds", H23 = "hg_states_agree", H24 = "hg_leave_one_out")
+          H20 = "hg_cert_keys", H21 = "hg_ilp_bounds", H22 = "hg_replay_bounds", H23 = "hg_states_agree", H24 = "hg_leave_one_out", H25 = "hg_component_states")
   md <- c(hg_certify_storm = "13", hg_turnover = "14", hg_monte_carlo = "17", hg_certification_study = "17", hg_recall = "15", hg_leakage_audit = "15", hg_cert_keys = "13", hg_ilp_bounds = "16",
-          hg_replay_bounds = "16", hg_states_agree = "16", hg_leave_one_out = "17")
+          hg_replay_bounds = "16", hg_states_agree = "16", hg_leave_one_out = "17", hg_component_states = "13")
   pr <- paste0("ks = ", paste(unlist(ce$ks), collapse = "/"), "; primary weighting = ", ce$primary, "; turnover k = ", ce$turnover_k, "; Monte Carlo = ", ce$mc_scenarios, " scenarios, seed ", ce$seed)
-  f <- unname(fn[headlines$headline]); state <- ifelse(headlines$headline == "H18", "quarantined outcome evidence", ifelse(headlines$headline %in% c("H19", "H20", "H21", "H22", "H23"), "verification check",
-    ifelse(headlines$headline %in% c("H10", "H11", "H12", "H13"), "comparison of an exact result with sampling", "mathematical result conditional on the model and admissible candidate assignments")))
+  f <- unname(fn[headlines$headline]); state <- ifelse(headlines$headline == "H18", "quarantined outcome evidence", ifelse(headlines$headline %in% c("H19", "H20", "H21", "H22", "H23"), "verification check", ifelse(headlines$headline == "H25", "computational limitation",
+    ifelse(headlines$headline %in% c("H10", "H11", "H12", "H13"), "comparison of an exact result with sampling", "mathematical result conditional on the model and admissible candidate assignments"))))
   data.frame(claim = paste(headlines$cohort, headlines$headline, headlines$formulation, sep = ":"), finding = headlines$finding, numerator = headlines$numerator, denominator = headlines$denominator,
              value = headlines$value, unit = headlines$unit, aggregation = headlines$aggregation, generating_function = f,
              module = vapply(strsplit(f, "; "), function(v) paste(unique(md[v]), collapse = "; "), ""), parameters = pr, source_table = headlines$source, artifact = artifact, evidence_state = state, stringsAsFactors = FALSE)
