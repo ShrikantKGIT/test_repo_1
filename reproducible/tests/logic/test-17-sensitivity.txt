@@ -2,6 +2,7 @@ test_that("beta, weighting, missing-candidate, ablation and leave-one-out analys
   s <- synth(31, nf = 16, ni = 8); a1 <- hg_certify_storm(s$p, s$G, "original", ks = 5)$audit; ah <- hg_certify_storm(s$p, s$G, "original", ks = 5, beta_num = 1, beta_den = 2)$audit
   expect_equal(ah$beta, 0.5); expect_equal(ah$integer_scale, 2 * a1$integer_scale)
   b0 <- hg_certify_storm(s$p, s$G, "original", ks = 5, beta_num = 0)$cert; expect_true(all(b0$lower_rank == b0$upper_rank))   # without history every rank is fixed
+  n0 <- hg_missing_candidates(s$p, s$co[0, ], "T", "original", 5); expect_equal(n0$scenario, "no historical incidents"); expect_true(n0$guaranteed5 == 5 && n0$dependent5 == 0)
   m <- hg_missing_candidates(s$p, s$co, "T", "original", 5); expect_gte(m$dependent5 + m$guaranteed5, 5); expect_lte(m$guaranteed5, a1$guaranteed5)
   ab <- hg_ablation(s$p, 5); expect_equal(sort(unique(ab$removed)), c("population", "rainfall", "tri", "wind")); expect_true(all(ab$overlap <= 5))
   lo <- hg_leave_one_out(s$p, s$co, 5); expect_equal(nrow(lo), length(unique(s$co$incident_id[s$co$contributes]))); expect_true(all(lo$top_k_changes >= 0 & lo$top_k_changes <= 5))

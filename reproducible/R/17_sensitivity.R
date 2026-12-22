@@ -30,8 +30,10 @@ hg_ablation <- function(p, k = c(50, 500)) {
 
 # Missing candidates: certification when every incident may also match no listed facility
 hg_missing_candidates <- function(p, contributions, storm, weighting = "original", ks = c(50, 500)) {
-  g <- hg_assignment_graph(contributions[contributions$target_storm == storm, ], null_option = TRUE)
-  ce <- hg_certify_storm(p, if (nrow(g)) hg_storm_states(g, storm) else list(), weighting, ks); ce$audit$scenario <- "null option for every incident"; ce$audit
+  co <- contributions[contributions$target_storm == storm, ]; has <- any(co$contributes)   # a storm without historical incidents has nothing to miss
+  g <- if (has) hg_assignment_graph(co, null_option = TRUE) else NULL
+  ce <- hg_certify_storm(p, if (has && nrow(g)) hg_storm_states(g, storm) else list(), weighting, ks)
+  ce$audit$scenario <- if (has) "null option for every incident" else "no historical incidents"; ce$audit
 }
 
 # Leave one incident out: change of the nominal top-k when each contributing incident is removed (exact fractions)

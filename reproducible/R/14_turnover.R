@@ -22,10 +22,13 @@ hg_wins <- function(pr, t) {
   list(fw = fw, cw = cw)
 }
 
-# A threshold is feasible when some assignment gives it exactly Kp winners
+# A threshold is feasible when some assignment attains its value (the facility holds that key) and gives it exactly Kp winners, so it is that
+# assignment's Kp-th place; every assignment's top set comes from its own Kp-th place, so restricting pairs to these thresholds keeps the maximum exact
 hg_feasible_thresholds <- function(pr) vapply(seq_len(nrow(pr$th)), function(t) {
   w <- hg_wins(pr, t); s <- sum(w$fw); if (s > pr$Kp) return(FALSE); a <- s
-  for (A in w$cw) { a <- unique(as.vector(outer(a, unique(rowSums(A)), `+`))); a <- a[a <= pr$Kp]; if (!length(a)) return(FALSE) }
+  for (j in seq_along(w$cw)) { A <- w$cw[[j]]; m <- pr$ce$KM[[pr$rel[j]]]; c <- pr$cols[[j]][match(pr$th$pos[t], pr$ce$pos[m$f[pr$cols[[j]]]])]
+    if (!is.na(c)) A <- A[m$K[, c] == pr$th$key[t], , drop = FALSE]
+    a <- unique(as.vector(outer(a, unique(rowSums(A)), `+`))); a <- a[a <= pr$Kp]; if (!length(a)) return(FALSE) }
   pr$Kp %in% a
 }, TRUE)
 

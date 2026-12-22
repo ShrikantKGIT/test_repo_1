@@ -54,9 +54,13 @@ test_that("the 12-storm certification reproduces the research integer-exact cert
         research_dependent500 = as.integer(r$dependent500), scale = ce$audit$integer_scale, research_scale = as.numeric(r$integer_scale), bound_rows = nrow(x), cert_rows_missing = sum(is.na(m)),
         bound_differences = sum(ce$cert$lower_rank[m] != as.integer(x$lower_rank) | ce$cert$upper_rank[m] != as.integer(x$upper_rank), na.rm = TRUE),
         exact_rank_r_differences = if (form == "consequence") sum(ce$cert$lower_rank[me] != as.integer(e$exact_best) | ce$cert$upper_rank[me] != as.integer(e$exact_worst)) else NA,
+        exact_rank_r_vs_integer_cert = if (form == "consequence") { j <- match(e$REGISTRY_ID, x$REGISTRY_ID); sum(as.integer(e$exact_best) != as.integer(x$lower_rank[j]) | as.integer(e$exact_worst) != as.integer(x$upper_rank[j]), na.rm = TRUE) } else NA,
         nominal_rank_differences = sum(ce$cert$nominal_rank[m] != as.integer(x$nominal_rank)), seconds = ce$audit$seconds))
     } }
   record(out, "certification_12storm_regression")
   for (v in c("guaranteed50", "dependent50", "guaranteed500", "dependent500", "scale")) expect_equal(out[[v]], out[[paste0("research_", v)]], label = v)
-  expect_equal(sum(out$bound_differences), 0); expect_equal(sum(out$cert_rows_missing), 0); expect_equal(sum(out$exact_rank_r_differences, na.rm = TRUE), 0)
+  expect_equal(sum(out$bound_differences), 0); expect_equal(sum(out$cert_rows_missing), 0)
+  # exact_rank_r came from floating-point integer programs and was superseded by the research integer-exact integer_cert; every difference from it
+  # must be a facility where the two research tables disagree with each other
+  expect_equal(out$exact_rank_r_differences, out$exact_rank_r_vs_integer_cert)
 })
