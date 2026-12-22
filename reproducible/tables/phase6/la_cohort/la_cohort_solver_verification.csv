@@ -1,0 +1,7 @@
+"cohort","check","passed","total"
+"la_cohort","lemmas",82,82
+"la_cohort","integer_program",95,95
+"la_cohort","witness_replay",590,590
+"la_cohort","enumeration",1051,1064
+"la_cohort","turnover_witnesses",61,61
+"la_cohort","monte_carlo_below_exact",61,61

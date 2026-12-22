@@ -1,0 +1,49 @@
+# Scientific limitations
+
+Generated from `manifests/scientific_blocker_status.csv` and `manifests/supportable_claims.csv`.
+
+Every certified bound, guaranteed top-k membership and exact turnover value is a mathematical statement conditional on the scoring model, the profile parameters, the B8 = 0.92 registry links and the candidate incident sets. None is evidence of environmental risk, hurricane causation or predictive accuracy. Outcome evidence (TCEQ links) is an algorithmic candidate set and stays quarantined; no result here establishes empirical superiority of any ranking. The 12 original storms are a regression set only.
+
+## Unresolved blockers (18)
+
+| Blocker | Status | Finding | Remaining gate |
+| --- | --- | --- | --- |
+| SB07 Research FRS national copy | QUARANTINED | origin and checksum of the research copy (356,921,646 bytes) were never recorded; the EPA national snapshot (358,058,809 bytes) replaces it; outputs that depend on the research copy are regression references only | per-state differences recorded in Colab (frs_state_comparison.csv) |
+| SB08 NRC benchmark statistics (150 cases) | QUARANTINED | counts (27 / 117 / 6), agreement 0.96 and kappa 0.8801 reproduce exactly; both reviews are scripted registry searches (EV21), so the agreement compares two automated passes and is not reviewer reliability | two independent human reviews (SB36, task nrc_facility_identity) |
+| SB09 NRC benchmark labels as reference truth | QUARANTINED | both reviews are scripted registry searches (92 identical notes); 48 nonmatches cite a manual review that the manual review file leaves blank; 60 nonmatches rest only on zero search hits; 2 nonmatches have no company and no address; the 6 disagreements were resolved by adopting reviewer B; evidence hashes cannot be recomputed; labels carried as algorithmic_candidate | two independent human reviewers with archived evidence pages for all 150 cases |
+| SB10 Matching performance on the held-out sample | QUARANTINED | quarantined in code: hg_benchmark_metrics marks every table built on algorithmic-candidate labels metric_state = quarantined (P3A54). strict rule: precision 0.33 (0.18-0.53), recall 0.30 (0.16-0.48); lenient rule: precision 0.42, recall 0.93; agreement rises to 0.89-0.96 precision when the 108 quarantined nonmatches are removed, so the disagreement sits in the labels as much as in the rules; several unique links join a responsible company to a different business at the same address | human-verified labels (SB36, 150 nrc_facility_identity tasks); then a single evaluation on the held-out sample |
+| SB11 B8 address-similarity threshold | PROVISIONAL | 0.92 was selected on the validation split of the Texas development benchmark, whose labels are automated (positives selected through program links, no nonmatches) and were never independently validated; F1 is flat from 0.85 to 0.99; the test-split precision 0.83 (0.78-0.87) and recall 0.27 (0.24-0.31) are quarantined as accuracy; the legacy 0.90 performs the same within one link | validation of the threshold against human-verified matches and nonmatches |
+| SB12 TCEQ review statistics (127 incidents) | QUARANTINED | counts reproduce; facility agreement 117 of 127 (kappa 0.8163) and attribution kappa 1 reproduce; reviewer notes are identical for all 127 (EV22), so these statistics compare automated passes and are quarantined | independent human review (SB36) |
+| SB13 TCEQ facility linkage | QUARANTINED | decisions equal a county and 2 km rule; 10 cases beyond 2 km were adjudicated verified by adopting reviewer A; reviewer notes identical for all 127; 83 rule-supported links kept as algorithmic candidates, 10 quarantined | independent review against TCEQ investigation records (SB36: 127 tceq_facility_link tasks, 10 at priority 1) |
+| SB14 TCEQ hurricane attribution | QUARANTINED | the 12 verified attributions equal a narrative keyword flag (Hurricane, Tropical Storm); this is a text reference by the reporter, not causal verification | investigation narratives read by a human reviewer (SB36: 127 tceq_storm_attribution tasks, 12 at priority 1) |
+| SB15 TCEQ-NRC overlap rejections | FAIL | the package rejected overlap for all 127 incidents; 48 of the 119 screened incidents have an NRC report at the same street address within one day, contradicting the rejection; all 119 rejections quarantined; the 8 incidents without any candidate are not proven non-overlapping | human review of the 1,408 candidate links, the 53 address-matched links first, and confirmation of the 8 incidents without a candidate (SB36) |
+| SB16 TCEQ outcome datasets | QUARANTINED | construction reproduces (P3A22): facility-linked 83 incidents / 58 facilities / 74 pairs / 16 storms; storm-text referenced 12 / 11 / 12 / 7; non-Harvey without NRC candidate 7 / 7 / 7 / 5; every set rests on algorithmic-candidate decisions (study.yml tceq_review_2026_12.label_state), so none is validation truth; all are reported spills, none a confirmed hurricane-caused release | human verification of the decisions behind each set (SB13-SB15, SB36) |
+| SB19 Operational availability of historical inputs | BLOCKED | TRI, FRS and Census inputs are current provider revisions; they support a retrospective reconstruction only; availability at storm time cannot be shown | archived as-of-storm releases (not available) |
+| SB20 Statistical adequacy of confirmatory validation | FAIL | recalculated after excluding every incident with an unresolved NRC overlap candidate (hg_validation_feasibility, P3A56): 8 incidents at 8 facilities over 6 of 32 storms (1 from Harvey); outside Harvey 7 incidents / 7 facilities / 5 storms; none carries storm text in its report, and all rest on algorithmic-candidate facility links; even if every incident were detected the Wilson 95% lower bound would be 0.676 (0.646 outside Harvey), and a proportion near one half has an interval half-width of 0.28-0.30; without the exclusion the 127 candidates span 17 storms with 49 from Harvey; a confirmatory recall estimate is not defensible | a larger independently verified outcome set; human review of overlap candidates (SB36) can add or remove incidents |
+| SB25 Review evidence hashes | QUARANTINED | NRC: 23 rows without a hash and 42 distinct hashes over 127 rows; TCEQ: 127 hashes, none recomputable from the stored API cache; no page bytes archived | archive evidence pages with their hashes |
+| SB26 StickNet observations | QUARANTINED | unchanged: raw StickNet series not located; NCEI station files used for the core comparison | none |
+| SB27 Hospital trauma rule | QUARANTINED | unchanged: undocumented two-row rule; documented provider classifications only | none |
+| SB36 Independent human verification of algorithmic-candidate decisions | BLOCKED | 1,820 tasks: 150 NRC facility identities, 127 TCEQ facility links, 127 TCEQ storm attributions, 1,408 TCEQ-NRC overlap links and 8 no-overlap confirmations; 137 at priority 1; the case-level queue and a blind form without the automated labels are in the private Drive folder phase3a_human_verification_2026-12-21 | two independent human reviewers per task with archived evidence pages and their sha256; adjudication recorded |
+| SB40 Historical contributions as verified incident evidence | QUARANTINED | every registry link (B1-B8) and storm attribution behind L is an algorithmic candidate and B8 = 0.92 is provisional; L bounds cover uncertainty over which candidate is true, not whether any candidate is a real match | human verification of the links (SB36) |
+| SB44 Missing-candidate budgets in double precision | PROVISIONAL | the research miss-budget bounds compare E + L_min - kw and E + L_max + kw in double precision; an exact common scale over every prior-exposure denominator can exceed 2^53, so they are kept in doubles as in the research; comparisons within 1e-9 that are not equal are counted (22 at budget 0 and up to 10,900 at budget 1 in the 32-storm cohort) and may be ordered by rounding | an exact version would need arbitrary-precision integers (not in the Colab runtime) |
+
+## Claims that are not supportable or pending (16)
+
+| Claim | State | Limited by |
+| --- | --- | --- |
+| SC15 Matching accuracy (precision, recall, specificity, F1) of rules B1-B8 | NOT_SUPPORTABLE | SB09; SB10; SB11 |
+| SC16 Reliability of the NRC and TCEQ reviews (agreement 0.96, kappa 0.8801; kappa 0.8163) | NOT_SUPPORTABLE | SB08; SB12 |
+| SC17 The B8 threshold 0.92 is validated | NOT_SUPPORTABLE | SB11 |
+| SC18 Facility identity of individual NRC incidents | NOT_SUPPORTABLE | SB09; SB25; SB36 |
+| SC19 Releases were hurricane-caused, hurricane-attributed or confirmed | NOT_SUPPORTABLE | SB14 |
+| SC20 The TCEQ incidents are independent of NRC reports | NOT_SUPPORTABLE | SB15 |
+| SC21 External validation, recall or ranking superiority, including the 132 original positive air events | NOT_SUPPORTABLE | SB16; SB20 |
+| SC22 The inventories describe conditions at storm time or were available operationally | NOT_SUPPORTABLE | SB19 |
+| SC23 Hospital trauma capability from the research rule | NOT_SUPPORTABLE | SB27 |
+| SC24 Wind fields are validated against StickNet observations | NOT_SUPPORTABLE | SB26 |
+| SC25 A targets workflow reproduces the study end to end | NOT_SUPPORTABLE |  |
+| SC26 Exact certification, turnover and ranking comparisons | PENDING | SB36 |
+| SC27 Literature statements on reported Katrina releases (Santella et al. 2010), Florence sampling (Aly et al. 2021) and EJSCREEN as a screening tool | PENDING |  |
+| SC32 Historical scores measure verified prior releases at each facility | NOT_SUPPORTABLE | SB40; SB14 |
+| SC37 Historical-evidence adjustment improves detection of facilities with reported storm releases | NOT_SUPPORTABLE | SB20; SB36; SB40; SB15 |
+| SC38 Certified rankings predict hurricane-caused releases or establish ranking superiority | NOT_SUPPORTABLE | SB20; SB36; SB40 |

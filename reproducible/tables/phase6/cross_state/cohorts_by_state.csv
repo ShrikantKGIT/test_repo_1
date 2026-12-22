@@ -1,0 +1,4 @@
+"state","run","storms","storm_days","first","last","facility_storm_rows","certified_storms","storms_without_exact_turnover","storms_over_enumeration_cap","delta_checks_pass"
+"TX","pipeline_20261222T171030Z",32,258,"2004-09-02","2024-09-14",1008278,32,0,0,TRUE
+"LA","pipeline_20261222T192504Z",41,349,"2004-08-03","2024-09-14",792122,41,11,0,TRUE
+"NC","pipeline_20261222T212300Z",65,603,"2004-07-31","2024-09-28",904094,64,0,0,TRUE

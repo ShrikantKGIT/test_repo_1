@@ -1,0 +1,13 @@
+"cohort","check","passed","total"
+"cohort32","lemmas",64,64
+"cohort32","integer_program",69,69
+"cohort32","witness_replay",405,405
+"cohort32","enumeration",818,850
+"cohort32","turnover_witnesses",64,64
+"cohort32","monte_carlo_below_exact",64,64
+"storms12","lemmas",24,24
+"storms12","integer_program",30,30
+"storms12","witness_replay",200,200
+"storms12","enumeration",535,556
+"storms12","turnover_witnesses",24,24
+"storms12","monte_carlo_below_exact",24,24

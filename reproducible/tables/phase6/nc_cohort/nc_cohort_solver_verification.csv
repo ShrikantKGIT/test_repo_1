@@ -1,0 +1,7 @@
+"cohort","check","passed","total"
+"nc_cohort","lemmas",128,128
+"nc_cohort","integer_program",22,22
+"nc_cohort","witness_replay",61,61
+"nc_cohort","enumeration",152,152
+"nc_cohort","turnover_witnesses",128,128
+"nc_cohort","monte_carlo_below_exact",128,128

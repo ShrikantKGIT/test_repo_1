@@ -1,0 +1,217 @@
+{
+  "R": {
+    "Version": "4.6.2",
+    "Repositories": [
+      {
+        "Name": "CRAN",
+        "URL": "https://packagemanager.posit.co/cran/__linux__/noble/2026-12-19"
+      }
+    ]
+  },
+  "Packages": {
+    "amadeus": {
+      "Package": "amadeus",
+      "Version": "2.1.3",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "curl": {
+      "Package": "curl",
+      "Version": "8.3.0",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "data.table": {
+      "Package": "data.table",
+      "Version": "1.18.6.1",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "digest": {
+      "Package": "digest",
+      "Version": "0.6.39",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "dplyr": {
+      "Package": "dplyr",
+      "Version": "1.2.1",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "geosphere": {
+      "Package": "geosphere",
+      "Version": "1.6-8",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
+    "googledrive": {
+      "Package": "googledrive",
+      "Version": "2.2.0",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "igraph": {
+      "Package": "igraph",
+      "Version": "2.3.4",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "jsonlite": {
+      "Package": "jsonlite",
+      "Version": "2.0.0",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "lpSolve": {
+      "Package": "lpSolve",
+      "Version": "5.6.23",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "lubridate": {
+      "Package": "lubridate",
+      "Version": "1.9.5",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "maps": {
+      "Package": "maps",
+      "Version": "3.4.4",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
+    "plyr": {
+      "Package": "plyr",
+      "Version": "1.8.9",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
+    "prism": {
+      "Package": "prism",
+      "Version": "0.3.0",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
+    "RANN": {
+      "Package": "RANN",
+      "Version": "2.6.3",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
+    "Rcpp": {
+      "Package": "Rcpp",
+      "Version": "1.1.2",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "readr": {
+      "Package": "readr",
+      "Version": "2.2.0",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "readxl": {
+      "Package": "readxl",
+      "Version": "1.6.0",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "rlang": {
+      "Package": "rlang",
+      "Version": "1.3.0",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "sf": {
+      "Package": "sf",
+      "Version": "1.1-4",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "stormwindmodel": {
+      "Package": "stormwindmodel",
+      "Version": "0.1.5.9",
+      "Source": "GitHub",
+      "Repository": "CRAN",
+      "RemoteType": "github",
+      "RemoteSha": "03e80bebdb96e9f24978e1174218c7b2688f8516",
+      "RemoteUrl": "https://github.com/geanders/stormwindmodel.git"
+    },
+    "stringdist": {
+      "Package": "stringdist",
+      "Version": "0.9.17",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
+    "stringr": {
+      "Package": "stringr",
+      "Version": "1.6.0",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "targets": {
+      "Package": "targets",
+      "Version": "1.12.1",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "terra": {
+      "Package": "terra",
+      "Version": "1.9-67",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "testthat": {
+      "Package": "testthat",
+      "Version": "3.3.2",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "tibble": {
+      "Package": "tibble",
+      "Version": "3.3.1",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "tidyr": {
+      "Package": "tidyr",
+      "Version": "1.3.2",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "units": {
+      "Package": "units",
+      "Version": "1.1-1",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "weathermetrics": {
+      "Package": "weathermetrics",
+      "Version": "1.2.2",
+      "Source": "GitHub",
+      "Repository": "CRAN",
+      "RemoteType": "github",
+      "RemoteSha": "52643efaa2dda36632fc721815913d14e1a7c5bf",
+      "RemoteUrl": "https://github.com/geanders/weathermetrics.git"
+    },
+    "writexl": {
+      "Package": "writexl",
+      "Version": "2.0.1",
+      "Source": "Repository",
+      "Repository": "CRAN"
+    },
+    "xml2": {
+      "Package": "xml2",
+      "Version": "1.6.0",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    },
+    "yaml": {
+      "Package": "yaml",
+      "Version": "2.3.12",
+      "Source": "Repository",
+      "Repository": "AMADEUS runtime archive"
+    }
+  }
+}

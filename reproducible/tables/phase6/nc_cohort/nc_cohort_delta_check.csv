@@ -1,0 +1,5 @@
+"check","passed","detail"
+"latest storm evidence computed alone equals the full run",TRUE,"AL092024"
+"latest storm certification and turnover recomputed by the delta path equal the full run",TRUE,"AL092024"
+"a removed record changes later storms only",TRUE,"removed incident 1348731 ; changed: AL172022 AL102023 AL162023 AL042024 AL092024"
+"storms the removed record does not touch keep identical evidence",TRUE,"60 storms unchanged"

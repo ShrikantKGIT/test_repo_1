@@ -1,0 +1,173 @@
+"file","test","nb","failed","skipped","error","real"
+"test-00-unresolved.txt","independent human review of NRC facility-identity labels is missing",1,0,TRUE,FALSE,0.0309999999990396
+"test-00-unresolved.txt","independent human review of TCEQ outcomes is missing",1,0,TRUE,FALSE,0.0410000000010768
+"test-00-unresolved.txt","evidence snapshots behind the review decisions are not archived",1,0,TRUE,FALSE,0.00600000000122236
+"test-00-unresolved.txt","exact reproduction of the research FRS national copy is impossible",1,0,TRUE,FALSE,0.00599999999940337
+"test-00-unresolved.txt","operational availability of historical inputs at storm time is not established",1,0,TRUE,FALSE,0.00599999999940337
+"test-00-unresolved.txt","B7 company-similarity candidates cannot be regressed",1,0,TRUE,FALSE,0.00500000000101863
+"test-01-setup.txt","all four profiles load and validate",6,0,FALSE,FALSE,0.0769999999993161
+"test-01-setup.txt","paths are created outside the repository",2,0,FALSE,FALSE,0.0450000000000728
+"test-01-setup.txt","runtime report states expectations and observed values",2,0,FALSE,FALSE,0.0519999999996799
+"test-01-setup.txt","package checks report and fail without installing",2,0,FALSE,FALSE,0.069999999999709
+"test-01-setup.txt","seeds are reproducible per stream",2,0,FALSE,FALSE,0.0339999999996508
+"test-01-setup.txt","runtime archive is restored only when runtime and package manifest verify",8,0,FALSE,FALSE,0.197000000000116
+"test-01-setup.txt","a Colab run uses the pinned R version, the restored research library and the pinned wind model",6,0,FALSE,FALSE,0.0339999999996508
+"test-01-setup.txt","the session runs the pinned PROJ library and database with the grid service off",7,0,FALSE,FALSE,0.173000000000684
+"test-01-setup.txt","pinned PROJ grids are refused when a checksum differs",3,0,FALSE,FALSE,0.0509999999994761
+"test-01-setup.txt","the claims register cites existing records and rests supportable claims on passed or pending blockers",5,0,FALSE,FALSE,0.0599999999994907
+"test-02-utils.txt","dates parse from text, ISO and Excel serials with recorded method",2,0,FALSE,FALSE,0.0319999999992433
+"test-02-utils.txt","unknown values stay missing instead of becoming zero",3,0,FALSE,FALSE,0.0159999999996217
+"test-02-utils.txt","DMS conversion and coordinate corrections are explicit",6,0,FALSE,FALSE,0.0290000000004511
+"test-02-utils.txt","schema contracts enforce keys and nullability",3,0,FALSE,FALSE,0.0959999999995489
+"test-02-utils.txt","atomic writing records sha256 provenance and round-trips",4,0,FALSE,FALSE,0.0769999999993161
+"test-02-utils.txt","ranking, distance and normalisation reproduce original helpers",6,0,FALSE,FALSE,0.0510000000012951
+"test-03-acquire.txt","registry covers all 35 sources and reports availability",5,0,FALSE,FALSE,0.132999999999811
+"test-03-acquire.txt","frozen reproduction verifies every checksummed local snapshot",22,0,FALSE,FALSE,4.02200000000084
+"test-03-acquire.txt","tampered snapshots fail and missing snapshots never fall back to live data",3,0,FALSE,FALSE,0.100000000000364
+"test-03-acquire.txt","git sources must be pinned to a full commit",1,0,FALSE,FALSE,0.0280000000002474
+"test-03-acquire.txt","publication refuses the original research folders",1,0,FALSE,FALSE,0.0349999999998545
+"test-03-acquire.txt","ArcGIS adapter pages object IDs and rebuilds the layer (local mock service)",2,0,FALSE,FALSE,0.550999999999476
+"test-03-acquire.txt","Socrata adapter verifies row counts across pages (local mock service)",1,0,FALSE,FALSE,0.340000000000146
+"test-03-acquire.txt","Source refresh registers new candidate snapshots with retrieval date, query, schema and checksum",9,0,FALSE,FALSE,2.37699999999859
+"test-03-acquire.txt","Frozen reproduction restores an immutable registered upstream file and verifies its checksum (local mock service)",3,0,FALSE,FALSE,0.0470000000004802
+"test-03-acquire.txt","snapshot reconciliation separates exact matches, mirrors, split archives and unregistered files",7,0,FALSE,FALSE,0.0830000000005384
+"test-03-acquire.txt","source lineage keeps exact reproductions apart from replacements and new sources",6,0,FALSE,FALSE,0.0819999999985157
+"test-03-acquire.txt","bibliography merges provider and method references with unique keys",5,0,FALSE,FALSE,0.0720000000001164
+"test-03-acquire.txt","committed reconciliation and bibliography manifests regenerate from the package records",3,0,FALSE,FALSE,0.0590000000011059
+"test-03-acquire.txt","snapshot files used in this run carry the reconciled checksums",2,0,FALSE,FALSE,46.3319999999985
+"test-04-facilities.txt","TRI 2022 NC facilities and FIPS match the frozen statewide table",15,0,FALSE,FALSE,0.810999999999694
+"test-04-facilities.txt","TRI 2022 chemical quantities match the frozen chemical table",17,0,FALSE,FALSE,0.313000000000102
+"test-04-facilities.txt","Superfund NPL standardisation matches the frozen processed table",4,0,FALSE,FALSE,0.699999999998909
+"test-04-facilities.txt","Hospital standardisation matches the frozen processed table",4,0,FALSE,FALSE,0.288000000000466
+"test-04-facilities.txt","Substation standardisation matches except one documented boundary record",4,0,FALSE,FALSE,1.82499999999891
+"test-04-facilities.txt","Wastewater standardisation matches except eight documented coastal records",4,0,FALSE,FALSE,3.19599999999991
+"test-04-facilities.txt","AFO original field rules reproduce the frozen table; corrected rules differ only where documented",7,0,FALSE,FALSE,5.02400000000125
+"test-04-facilities.txt","Brownfields projects dissolve to the frozen project table except one boundary record",5,0,FALSE,FALSE,8.89000000000124
+"test-04-facilities.txt","RMP layer standardises without reference table (none persisted)",4,0,FALSE,FALSE,0.423999999999069
+"test-04-facilities.txt","MRDS county assignment and resource classification reproduce the frozen NC tables",10,0,FALSE,FALSE,2.81500000000051
+"test-04-facilities.txt","FRS registry years use the explicit two-digit pivot and eligibility never assumes history",4,0,FALSE,FALSE,0.0159999999996217
+"test-04-facilities.txt","FRS national file is read in chunks with identifiers preserved as text",6,0,FALSE,FALSE,0.0540000000000873
+"test-04-facilities.txt","Historical TRI reporters respect time when recovering identifiers and stop on malformed state rows",7,0,FALSE,FALSE,0.0630000000001019
+"test-04-facilities.txt","Regulatory crosswalk classifies validity and multiplicity",2,0,FALSE,FALSE,0.033000000001266
+"test-04-facilities.txt","MRDS archive intake reconciles source-reported and spatial state membership",7,0,FALSE,FALSE,3.0109999999986
+"test-04-facilities.txt","full TIGER/Line 2022 counties remove the twelve documented boundary differences (EV10)",6,0,FALSE,FALSE,27.9310000000005
+"test-04-facilities.txt","the manually downloaded MRDS archive is byte-identical to the research copy and the institutional mirror",3,0,FALSE,FALSE,0.787000000000262
+"test-04-facilities.txt","MRDS intake from the archive reproduces the research North Carolina records under TIGER/Line counties",4,0,FALSE,FALSE,21.3369999999995
+"test-04-facilities.txt","the EDGI Zenodo TRI copies used by the research reproduce the research Texas tables exactly",8,0,FALSE,FALSE,114.788
+"test-04-facilities.txt","current EPA TRI archives replace the EDGI copies; their differences from the research tables are recorded",147,0,FALSE,FALSE,231.242
+"test-04-facilities.txt","cohort TRI years are all present in the archive set",17,0,FALSE,FALSE,0.167999999999665
+"test-04-facilities.txt","the EPA national FRS snapshot replaces the research copy; per-state differences are recorded",2,0,FALSE,FALSE,224.577000000001
+"test-05-incidents.txt","NRC 2022 screening, linkage and materials reproduce the frozen 2022 outputs on the linked-report subset",27,0,FALSE,FALSE,0.234000000000378
+"test-05-incidents.txt","Controlled workbook matches the original screening, linkage, quarantine and material audit",14,0,FALSE,FALSE,0.225999999998749
+"test-05-incidents.txt","Cyclic update links, duplicate reports and orphan materials stop processing",6,0,FALSE,FALSE,0.638000000000829
+"test-05-incidents.txt","National consolidation links updates across workbooks only through explicit report references",2,0,FALSE,FALSE,0.177999999999884
+"test-05-incidents.txt","TCEQ air events from the pinned scrape keep local times, scrape geocodes and source-record status",12,0,FALSE,FALSE,18.9200000000001
+"test-05-incidents.txt","TCEQ spill records keep incident-material rows and regulated-entity validity",4,0,FALSE,FALSE,0.115999999999985
+"test-05-incidents.txt","Provisional review labels are never upgraded to verified observations",10,0,FALSE,FALSE,0.106000000001586
+"test-05-incidents.txt","all 22 NRC workbooks reproduce the yearly summaries and the 3,075-incident national table",16,0,FALSE,FALSE,637.636
+"test-06-storms.txt","HURDAT2 parsing keeps sentinels missing and reported zero radii as zero",15,0,FALSE,FALSE,0.124000000001615
+"test-06-storms.txt","storm categories use the Saffir-Simpson knot thresholds",1,0,FALSE,FALSE,0.0100000000002183
+"test-06-storms.txt","cohorts record their basis and whether selection depended on outcomes; windows are configurable",6,0,FALSE,FALSE,0.043999999999869
+"test-06-storms.txt","station and field observations convert units and keep evidence status",10,0,FALSE,FALSE,0.21900000000096
+"test-06-storms.txt","StickNet table keeps both record sets provisional with their sources",4,0,FALSE,FALSE,0.0340000000014697
+"test-06-storms.txt","Ian track and the storm catalogue reproduce the frozen storm audit",10,0,FALSE,FALSE,21.7330000000002
+"test-06-storms.txt","unresolved storm inputs stay visible",1,0,TRUE,FALSE,0.00500000000101863
+"test-06-storms.txt","cohort inputs follow the historical cutoffs: TRI lag, census vintage and storm-window rainfall dates",7,0,FALSE,FALSE,0.0499999999992724
+"test-06-storms.txt","the outcome-independent rule selects the 32-storm Texas cohort of the blocker-resolution package",15,0,FALSE,FALSE,6.63500000000022
+"test-06-storms.txt","the official 2025 HURDAT2 release selects the same cohort with identical fixes",2,0,FALSE,FALSE,45.2189999999991
+"test-07-environment.txt","county products are identified and a mismatch with the required product is reported",5,0,FALSE,FALSE,0.413000000000466
+"test-07-environment.txt","historical vintages follow the original availability rules",3,0,FALSE,FALSE,0.0159999999996217
+"test-07-environment.txt","population within a radius counts whole intersecting blocks and supports distance-based counting",3,0,FALSE,FALSE,0.0720000000001164
+"test-07-environment.txt","rainfall totals, daily maxima and completeness come from the daily rasters; gaps are not zero",6,0,FALSE,FALSE,0.240999999999985
+"test-07-environment.txt","flood zones are labelled as regulatory susceptibility and overlapping zones are kept",4,0,FALSE,FALSE,0.081000000000131
+"test-07-environment.txt","land-cover composition reproduces a known raster and the configured class map",10,0,FALSE,FALSE,0.905000000000655
+"test-07-environment.txt","land-cover features reproduce the frozen Mecklenburg table",10,0,FALSE,FALSE,44.6549999999988
+"test-07-environment.txt","TIGER/Line and cartographic county products differ only at the documented boundary records",2,0,FALSE,FALSE,13.6830000000009
+"test-07-environment.txt","PRISM daily archives are read in place and missing dates stop the run",5,0,FALSE,FALSE,0.166999999999462
+"test-07-environment.txt","without grids a fresh session applies no datum shift, and grids pinned after a transformation are not used",1,0,FALSE,FALSE,9.121000000001
+"test-07-environment.txt","pinned PROJ grids reproduce the shift the research session took from the live grid service",5,0,FALSE,FALSE,6.35199999999895
+"test-07-environment.txt","PRISM daily archives reproduce the research storm rainfall at every facility",49,0,FALSE,FALSE,102.692000000001
+"test-07-environment.txt","decennial census blocks reproduce the research population within 1 km",37,0,FALSE,FALSE,290.304
+"test-07-environment.txt","the archived Harris County NFHL reproduces the research Harvey flood zones",3,0,FALSE,FALSE,55.5650000000005
+"test-08-proximity.txt","point proximity gives known counts, aggregates and nearest sites, including sites across administrative boundaries",18,0,FALSE,FALSE,0.505999999999403
+"test-08-proximity.txt","no sites and sites without data follow explicit rules and are never silent zeros",9,0,FALSE,FALSE,0.435999999999694
+"test-08-proximity.txt","ties beyond the largest buffer resolve to the lowest layer index",2,0,FALSE,FALSE,0.144000000000233
+"test-08-proximity.txt","polygon layers separate containment, footprint distance and boundary distance",8,0,FALSE,FALSE,0.161000000000058
+"test-08-proximity.txt","co-location separates on-site records from external sites",6,0,FALSE,FALSE,0.21599999999853
+"test-08-proximity.txt","invalid inputs stop instead of producing zero hazard",8,0,FALSE,FALSE,0.330000000001746
+"test-08-proximity.txt","county proximity features reproduce the frozen Mecklenburg tables for all eight sources",16,0,FALSE,FALSE,59.2080000000005
+"test-08-proximity.txt","statewide features reproduce the frozen table except documented differences",2,0,FALSE,FALSE,492.584000000001
+"test-09-exposure.txt","corridor distance is planar distance to the track line in the configured CRS",3,0,FALSE,FALSE,0.0599999999994907
+"test-09-exposure.txt","reported wind radii give known quadrants, flags, categories and exposure hours",13,0,FALSE,FALSE,0.414999999999054
+"test-09-exposure.txt","screening labels keep corridor screening separate from reported wind exposure",4,0,FALSE,FALSE,0.0570000000006985
+"test-09-exposure.txt","TRI release mass is converted to pounds and unknown units are counted, not converted",7,0,FALSE,FALSE,0.121999999999389
+"test-09-exposure.txt","nearest-fix distances on the unit sphere agree with great-circle distances",1,0,FALSE,FALSE,0.0159999999996217
+"test-09-exposure.txt","the environment table and QC keep incomplete or anachronistic records out of scoring",6,0,FALSE,FALSE,0.113999999999578
+"test-09-exposure.txt","the wind model is the pinned version and reconstructs a known storm",7,0,FALSE,FALSE,0.361000000000786
+"test-09-exposure.txt","Ian corridor, wind-radius exposure, hazard levels and release features reproduce the frozen NC tables",39,0,FALSE,FALSE,12.3550000000014
+"test-09-exposure.txt","Harvey validation, land-water sensitivity and the Gustav reconstruction reproduce the frozen wind tables",20,0,FALSE,FALSE,22.0839999999989
+"test-09-exposure.txt","wind reconstruction, integration and QC reproduce four more Texas storms from their frozen grids",52,0,FALSE,FALSE,57.8040000000001
+"test-09-exposure.txt","wind reconstruction, integration and QC reproduce the remaining seven Texas storms from their research grids",84,0,FALSE,FALSE,460.379000000001
+"test-10-matching.txt","rules B1-B6 give known candidate sets and keep every admissible candidate",18,0,FALSE,FALSE,0.412000000000262
+"test-10-matching.txt","Jaro rules, threshold experiments and final counts",11,0,FALSE,FALSE,0.172999999998865
+"test-10-matching.txt","provisional review labels never become confirmed matches",7,0,FALSE,FALSE,0.18500000000131
+"test-10-matching.txt","benchmark sampling is reproducible, stratified and restores the random state",7,0,FALSE,FALSE,0.162000000000262
+"test-10-matching.txt","storm-name matching uses whole words after a storm term",4,0,FALSE,FALSE,0.0819999999985157
+"test-10-matching.txt","national attribution separates explicit names, facility distance and state proximity, and keeps ambiguity",6,0,FALSE,FALSE,0.298999999999069
+"test-10-matching.txt","crosswalks record cardinality and external positives need FINAL reported mass for exposed pairs",7,0,FALSE,FALSE,0.130000000001019
+"test-10-matching.txt","matching, benchmark and attribution reproduce the frozen national outputs where inputs are available",86,0,FALSE,FALSE,3.52899999999863
+"test-10-matching.txt","pilot storm association and TCEQ outcome derivation reproduce the frozen outputs",13,0,FALSE,FALSE,126.138999999999
+"test-10-matching.txt","geographic candidates keep the nearest facilities within the radius and never verify them",6,0,FALSE,FALSE,0.667000000001281
+"test-10-matching.txt","pilot candidate search and registry reconciliation give known answers",8,0,FALSE,FALSE,0.168000000001484
+"test-10-matching.txt","pilot candidates and registry reconciliation reproduce the frozen audit tables",9,0,FALSE,FALSE,0.130999999997584
+"test-10-matching.txt","TCEQ regulated-entity links from the archived FRS program file reproduce the stored registry identifiers",2,0,FALSE,FALSE,10.0610000000015
+"test-10-matching.txt","NY registry matching reproduces the research candidate evidence",14,0,FALSE,FALSE,3.61599999999817
+"test-10-matching.txt","B8 address-similarity candidates regenerate from the research FRS state snapshots",2,0,FALSE,FALSE,20.7710000000006
+"test-10-matching.txt","rater agreement, Wilson intervals and benchmark metrics follow their definitions",8,0,FALSE,FALSE,0.14600000000064
+"test-10-matching.txt","the review audit names the support behind every adjudicated decision",5,0,FALSE,FALSE,0.0879999999997381
+"test-10-matching.txt","TCEQ outcome sets keep facility, storm-text and overlap criteria separate and quarantine contradicted overlap rejections",9,0,FALSE,FALSE,0.0599999999976717
+"test-10-matching.txt","identity resolution counts unique, correct and missed links per threshold and selects on the development split",8,0,FALSE,FALSE,0.0740000000005239
+"test-10-matching.txt","NRC review consensus reproduces the reported counts and agreement but carries only algorithmic support",12,0,FALSE,FALSE,0.110000000000582
+"test-10-matching.txt","existing matching rules agree with the held-out review labels only where those labels are not quarantined",3,0,FALSE,FALSE,0.78099999999904
+"test-10-matching.txt","TCEQ review statistics reproduce and the outcome sets are built from supported decisions only",17,0,FALSE,FALSE,0.236000000000786
+"test-10-matching.txt","the Texas development benchmark selects a B8 threshold on validation and reports the held-out test split once",4,0,FALSE,FALSE,246.647999999997
+"test-10-matching.txt","accuracy statistics carry the label state and stay quarantined without human-verified labels",5,0,FALSE,FALSE,0.0410000000010768
+"test-10-matching.txt","validation feasibility counts outcome sets after excluding unresolved NRC overlaps",5,0,FALSE,FALSE,0.0950000000011642
+"test-10-matching.txt","the verification queue lists every automated decision and the blind form hides it",6,0,FALSE,FALSE,0.0839999999989232
+"test-10-matching.txt","the committed verification summary and feasibility manifests regenerate from the review packages",6,0,FALSE,FALSE,0.27100000000064
+"test-11-historical.txt","storm periods run from the first to the last best-track fix",2,0,FALSE,FALSE,0.0119999999988067
+"test-11-historical.txt","an incident enters a target only when its date and every attributed storm end precede the target start",8,0,FALSE,FALSE,0.0580000000009022
+"test-11-historical.txt","exposures, denominators and contributions follow the registry and chronology rules",14,0,FALSE,FALSE,0.111999999997352
+"test-11-historical.txt","the rolling options of the 12-storm study regenerate from the research matching and attribution inputs",8,0,FALSE,FALSE,0.658000000003085
+"test-11-historical.txt","denominators, exposures and contributions of the 12-storm study reproduce the research tables",18,0,FALSE,FALSE,52.4879999999976
+"test-11-historical.txt","candidate evidence is rebuilt from registry rules, B8 and attribution, and stays labelled as candidates",6,0,FALSE,FALSE,0.100000000002183
+"test-11-historical.txt","the historical wrapper chains options, exposures, denominators and contributions",3,0,FALSE,FALSE,0.0270000000018626
+"test-12-scoring.txt","environmental scores are exact within-storm percent ranks for both formulations",7,0,FALSE,FALSE,0.055000000000291
+"test-12-scoring.txt","historical bounds count certain, possible and shared incidents under every weighting",12,0,FALSE,FALSE,0.0930000000007567
+"test-12-scoring.txt","exact ranking breaks true ties by identifier in radix order and repairs floating-point misorders",12,0,FALSE,FALSE,0.0619999999980791
+"test-12-scoring.txt","priority and baselines combine E and L and keep every comparator ranking",15,0,FALSE,FALSE,0.11200000000099
+"test-12-scoring.txt","historical bounds of the 12-storm study reproduce the research priority audit from the research scoring options",6,0,FALSE,FALSE,0.209999999999127
+"test-12-scoring.txt","the 12-storm scores, bounds and priorities reproduce the research tables",10,0,FALSE,FALSE,163.212
+"test-12-scoring.txt","cohort scoring recomputes contributions per weighting and produces the paper tables",8,0,FALSE,FALSE,0.858000000000175
+"test-12-scoring.txt","rank discrepancies against reference doubles are explained by exact ties or double rounding",5,0,FALSE,FALSE,0.0390000000006694
+"test-13-certification.txt","the assignment graph and component states of the 12-storm study reproduce the research optimization tables",5,0,FALSE,FALSE,1.83799999999974
+"test-13-certification.txt","exact rank bounds equal the extremes over every assignment for random instances under each weighting",1,0,FALSE,FALSE,2.13999999999942
+"test-13-certification.txt","algebraic comparisons are exact, including equal values and near ties",8,0,FALSE,FALSE,0.0630000000019209
+"test-13-certification.txt","certification classes, conservative bounds and guards behave as specified",5,0,FALSE,FALSE,0.0730000000003201
+"test-13-certification.txt","the 12-storm certification reproduces the research integer-exact certification for both formulations",8,0,FALSE,FALSE,104.175999999999
+"test-13-certification.txt","a nominal rank outside its certified bounds occurs only when the nominal shares are not an admissible assignment",5,0,FALSE,FALSE,4.26800000000003
+"test-14-turnover.txt","the exact maximum turnover equals the brute-force maximum and its witness replays",3,0,FALSE,FALSE,52.3460000000014
+"test-14-turnover.txt","Monte Carlo never exceeds the exact maximum turnover",2,0,FALSE,FALSE,0.102999999999156
+"test-14-turnover.txt","Harvey's exact maximum turnover reproduces the research result and its witness replays",6,0,FALSE,FALSE,15.4400000000023
+"test-15-validation.txt","the leakage audit flags evidence on or after the cutoff and late registrations",6,0,FALSE,FALSE,0.0310000000026776
+"test-15-validation.txt","inspection policies, recall, paired tests and the cluster bootstrap compute as specified",10,0,FALSE,FALSE,0.109999999996944
+"test-15-validation.txt","leave-one-storm-out, recurrence and outcome evidence count as specified",10,0,FALSE,FALSE,0.0990000000019791
+"test-16-solver-verification.txt","integer programming, witness replay and guarantee checks agree with the certification on random instances",3,0,FALSE,FALSE,1.78299999999945
+"test-16-solver-verification.txt","brute-force enumeration confirms the component states",2,0,FALSE,FALSE,0.0339999999996508
+"test-16-solver-verification.txt","one integer program over all components gives the decomposed bounds",2,0,FALSE,FALSE,0.578999999997905
+"test-17-sensitivity.txt","beta, weighting, missing-candidate, ablation and leave-one-out analyses run exactly on random instances",12,0,FALSE,FALSE,0.243000000002212
+"test-17-sensitivity.txt","the cohort certification study produces every table and its guarantee checks hold",14,0,FALSE,FALSE,9.95699999999852
+"test-17-sensitivity.txt","missing-candidate budgets widen the conservative bounds monotonically",4,0,FALSE,FALSE,0.113000000001193
+"test-17-sensitivity.txt","the supplementary certification analyses produce every table and their checks hold",8,0,FALSE,FALSE,2.2609999999986
+"test-18-reporting.txt","tables, figures and the report manifest are written without facility-level columns",6,0,FALSE,FALSE,0.298999999999069
+"test-18-reporting.txt","the Phase 5 tables give the methodology, solver, figure, claims and limitations outputs",16,0,FALSE,FALSE,0.743999999998778

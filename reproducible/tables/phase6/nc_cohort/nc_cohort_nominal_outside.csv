@@ -1,0 +1,3 @@
+"target_storm","formulation","nominal_rank","lower_rank","upper_rank","ilp_agree","replay_agree","joint_states","exhaustive_min","exhaustive_max","attainable"
+"AL102023","release",501,500,500,TRUE,TRUE,8,500,500,FALSE
+"AL102023","release",502,501,501,TRUE,TRUE,8,501,501,FALSE

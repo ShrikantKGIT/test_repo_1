@@ -1,0 +1,57 @@
+"headline","finding","formulation","numerator.TX","denominator.TX","value.TX","numerator.LA","denominator.LA","value.LA","numerator.NC","denominator.NC","value.NC"
+"H01","top-k places","consequence",1525,NA,1525,1940,NA,1940,3188,NA,3188
+"H02","guaranteed in top k","consequence",1259,1525,0.825573770491803,1775,1940,0.914948453608247,3184,3188,0.998745294855709
+"H03","assignment-dependent for top k","consequence",619,NA,619,440,NA,440,8,NA,8
+"H04","storms with any assignment-dependent facility","consequence",23,32,0.71875,32,41,0.780487804878049,4,64,0.0625
+"H05","guaranteed in top 500","consequence",14412,14722,0.978943078386089,17822,18035,0.988189631272526,29416,29425,0.999694137638063
+"H06","assignment-dependent for top 500","consequence",797,NA,797,532,NA,532,18,NA,18
+"H07","storms whose top k can change","consequence",23,32,0.71875,21,30,0.7,4,64,0.0625
+"H08","median exact maximum turnover where positive","consequence",11,NA,11,3,NA,3,1,NA,1
+"H09","largest exact maximum turnover","consequence",31,50,0.62,9,50,0.18,1,50,0.02
+"H10","storms where sampling found less than the exact maximum","consequence",17,23,0.739130434782609,6,21,0.285714285714286,0,4,0
+"H11","storms where sampling found at most half the exact maximum","consequence",8,23,0.347826086956522,0,21,0,0,4,0
+"H12","median ratio of sampled to exact maximum","consequence",0.6,NA,0.6,1,NA,1,1,NA,1
+"H13","assignment-dependent facilities that looked stable in every sample","consequence",135,619,0.218093699515347,1,203,0.00492610837438424,0,8,0
+"H14","certified turnover bound attained","consequence",28,32,0.875,29,30,0.966666666666667,64,64,1
+"H15","nominal top-k facilities with a rank interval","consequence",1137,1525,0.745573770491803,1577,1940,0.812886597938144,173,3188,0.0542659974905897
+"H16","facilities entering the top k through history","consequence",127,1525,0.0832786885245902,97,1940,0.05,10,3188,0.00313676286072773
+"H17","guaranteed in top k, weighting original, beta 1","consequence",1259,1525,0.825573770491803,1775,1940,0.914948453608247,3184,3188,0.998745294855709
+"H17","guaranteed in top k, weighting original, beta 0.5","consequence",1375,1525,0.901639344262295,1851,1940,0.954123711340206,3185,3188,0.999058971141782
+"H17","guaranteed in top k, weighting original, beta 2","consequence",1111,1525,0.728524590163934,1635,1940,0.842783505154639,3176,3188,0.996235884567127
+"H17","guaranteed in top k, weighting unweighted, beta 1","consequence",1025,1525,0.672131147540984,1328,1940,0.684536082474227,3129,3188,0.981493099121706
+"H17","guaranteed in top k, weighting inverse_exposure, beta 1","consequence",1228,1525,0.805245901639344,1754,1940,0.904123711340206,3184,3188,0.998745294855709
+"H17","guaranteed in top k, weighting inverse_square_root, beta 1","consequence",1041,1525,0.682622950819672,1506,1940,0.776288659793814,3161,3188,0.991530740276035
+"H01","top-k places","release",1525,NA,1525,1940,NA,1940,3188,NA,3188
+"H02","guaranteed in top k","release",1306,1525,0.856393442622951,1810,1940,0.93298969072165,3184,3188,0.998745294855709
+"H03","assignment-dependent for top k","release",465,NA,465,348,NA,348,8,NA,8
+"H04","storms with any assignment-dependent facility","release",22,32,0.6875,32,41,0.780487804878049,4,64,0.0625
+"H05","guaranteed in top 500","release",14469,14722,0.982814834940905,17795,18035,0.986692542278902,29410,29425,0.999490229396771
+"H06","assignment-dependent for top 500","release",655,NA,655,624,NA,624,30,NA,30
+"H07","storms whose top k can change","release",22,32,0.6875,22,31,0.709677419354839,4,64,0.0625
+"H08","median exact maximum turnover where positive","release",9.5,NA,9.5,2.5,NA,2.5,1,NA,1
+"H09","largest exact maximum turnover","release",23,50,0.46,12,50,0.24,1,50,0.02
+"H10","storms where sampling found less than the exact maximum","release",17,22,0.772727272727273,3,22,0.136363636363636,0,4,0
+"H11","storms where sampling found at most half the exact maximum","release",3,22,0.136363636363636,0,22,0,0,4,0
+"H12","median ratio of sampled to exact maximum","release",0.625874125874126,NA,0.625874125874126,1,NA,1,1,NA,1
+"H13","assignment-dependent facilities that looked stable in every sample","release",90,465,0.193548387096774,4,171,0.0233918128654971,0,8,0
+"H14","certified turnover bound attained","release",28,32,0.875,31,31,1,64,64,1
+"H15","nominal top-k facilities with a rank interval","release",1110,1525,0.727868852459016,1589,1940,0.819072164948454,120,3188,0.0376411543287327
+"H16","facilities entering the top k through history","release",119,1525,0.0780327868852459,84,1940,0.0432989690721649,9,3188,0.00282308657465496
+"H17","guaranteed in top k, weighting original, beta 1","release",1306,1525,0.856393442622951,1810,1940,0.93298969072165,3184,3188,0.998745294855709
+"H17","guaranteed in top k, weighting unweighted, beta 1","release",1044,1525,0.684590163934426,1320,1940,0.680412371134021,3129,3188,0.981493099121706
+"H17","guaranteed in top k, weighting inverse_exposure, beta 1","release",1278,1525,0.838032786885246,1787,1940,0.921134020618557,3183,3188,0.998431618569636
+"H17","guaranteed in top k, weighting inverse_square_root, beta 1","release",1078,1525,0.706885245901639,1568,1940,0.808247422680412,3161,3188,0.991530740276035
+"H18","recall, nominal_rank, k = 50 (quarantined)","consequence",2,74,0.027027027027027,NA,NA,NA,NA,NA,NA
+"H18","recall, nominal_rank, k = 500 (quarantined)","consequence",20,74,0.27027027027027,NA,NA,NA,NA,NA,NA
+"H18","recall, environmental_rank, k = 50 (quarantined)","consequence",0,74,0,NA,NA,NA,NA,NA,NA
+"H18","recall, environmental_rank, k = 500 (quarantined)","consequence",19,74,0.256756756756757,NA,NA,NA,NA,NA,NA
+"H18","recall, lower_rank, k = 50 (quarantined)","consequence",8,74,0.108108108108108,NA,NA,NA,NA,NA,NA
+"H18","recall, lower_rank, k = 500 (quarantined)","consequence",25,74,0.337837837837838,NA,NA,NA,NA,NA,NA
+"H18","recall, upper_rank, k = 50 (quarantined)","consequence",0,74,0,NA,NA,NA,NA,NA,NA
+"H18","recall, upper_rank, k = 500 (quarantined)","consequence",19,74,0.256756756756757,NA,NA,NA,NA,NA,NA
+"H19","leakage violations","both",0,3565,0,0,2618,0,0,196,0
+"H20","1/sqrt(D) near-tied pairs compared exactly","both",641370,NA,641370,465966,NA,465966,530619,NA,530619
+"H21","integer program agrees with certified bounds","consequence",69,69,1,95,95,1,22,22,1
+"H22","bound witnesses replay","both",405,405,1,590,590,1,61,61,1
+"H23","components enumerated without disagreement","both",818,850,0.962352941176471,1051,1064,0.987781954887218,152,152,1
+"H24","single-incident removals that change the nominal top k","consequence",114,2679,0.0425531914893617,102,1567,0.0650925335035099,10,164,0.0609756097560976

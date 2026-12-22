@@ -338,3 +338,9 @@ Rules:
 3. `tar_make(callr_function = NULL, envir = globalenv())` so that module functions are tracked as dependencies; a changed function or input rebuilds only what depends on it.
 4. The store is saved to `HazardGraph_rebuild_runs/pipeline_store/` after each stage; a restarted session restores it and skips finished targets.
 5. Report tables refuse facility- or incident-level columns; outcome tables carry `metric_state = quarantined`; the methodology table marks guarantees as conditional and miss budgets as provisional (SB44).
+6. Two modes from one pipeline: full mode rebuilds a profile and writes a versioned history release (`hg_tg_release`, private); delta mode (`HG_MODE=delta`) loads a release, recomputes new or revised storms and every storm whose historical evidence fingerprint changes (`hg_tg_affected`), and writes a new release. Delta equals full is checked in every run (`delta_check`) and end to end (`hg_test_pipeline(delta_store = )`).
+7. State profiles extend the Texas profile (`extends:` in `config/study.yml`); Louisiana and North Carolina change only the state, its FIPS code, the census files and the expected cohort counts, fixed before any result was examined.
+8. Computational limits are recorded, not hidden: a component above the enumeration cap or the turnover state-pair limit becomes a limitation row with its size (headline H25 counts storms over the enumeration cap). State deduplication uses exact integer keys.
+9. Inputs come from frozen Drive copies (`manifests/frozen_inputs.csv`) with provider URLs as fallback; every file is checked against its recorded checksum.
+10. Cross-state assembly (`hg_assemble`) reads published runs only and publishes aggregates; regression outputs that hold facility- or incident-level rows stay private.
+

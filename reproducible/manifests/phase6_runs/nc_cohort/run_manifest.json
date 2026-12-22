@@ -1,0 +1,27 @@
+{
+  "run_id": "pipeline_20261222T212300Z",
+  "profile": "nc_independent_2004_2024",
+  "commit": "5057ded1c064b3fee2d49ae5821b0c3cfb90ccc7",
+  "r_version": "4.6.2",
+  "proj": {
+    "proj": "9.4.0",
+    "proj_db": "/usr/share/proj/proj.db",
+    "proj_db_sha256": "153ec8cd6041a94c5dda34bc517e0c6c7dda341720c467f3d157619a62527322",
+    "network": false,
+    "grids": "/content/hg_proj_grids",
+    "search_paths": ["/content/hg_proj_grids", "/root/.local/share/proj", "/usr/share/proj"]
+  },
+  "started_utc": "2026-12-22 21:23:02",
+  "minutes": 61.4,
+  "mode": "full",
+  "store": "/content/hg_store",
+  "release": "/content/hg_release/hg_release_nc_cohort_full_151e8abcb5.rds",
+  "targets": 50,
+  "branches": 239,
+  "built_this_run": 8,
+  "skipped_this_run": 280,
+  "errored": 0,
+  "outdated_after_run": 0,
+  "seconds_total": 5223.379,
+  "store_bytes": 3485160045
+}
