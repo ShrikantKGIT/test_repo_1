@@ -1,0 +1,11 @@
+target_storm,formulation,nominal_rank,lower_rank,upper_rank,ilp_agree,replay_agree,joint_states,exhaustive_min,exhaustive_max,attainable
+AL092007,release,506,496,501,TRUE,TRUE,,,,FALSE
+AL092007,release,504,494,499,TRUE,TRUE,,,,FALSE
+AL092007,release,509,499,504,TRUE,TRUE,,,,FALSE
+AL092007,release,505,495,500,TRUE,TRUE,,,,FALSE
+AL092007,release,501,491,496,TRUE,TRUE,,,,FALSE
+AL092007,release,503,493,498,TRUE,TRUE,,,,FALSE
+AL092007,release,507,497,502,TRUE,TRUE,,,,FALSE
+AL092007,release,510,500,505,TRUE,TRUE,,,,FALSE
+AL092007,release,502,492,497,TRUE,TRUE,,,,FALSE
+AL092007,release,508,498,503,TRUE,TRUE,,,,FALSE

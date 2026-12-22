@@ -320,3 +320,9 @@ Rules carried into later phases:
 5. Facility-level certification is written only to the private run folder; `tables/phase5/` holds aggregates.
 
 Colab: `HazardGraph_Phase5_certification_v2.ipynb` (run `phase5_20261222T014815Z`, commit `42649d2`) runs the test logic for 13-17 and `hg_certification_study` on both cohorts (9.8 and 14.9 minutes on two cores), reading the Phase 4 cache. Test logic: 14 pass, 0 fail. Results: `PHASE5_REPORT.md`, `manifests/phase5_verification.csv`.
+
+Supplement (commit `43de404`, run `phase5b_20261222T025216Z`, notebook `HazardGraph_Phase5_supplement.ipynb`): functions added to existing modules, no new module. `12_scoring` gains `hg_rank_discrepancy` (exact ranks against reference doubles); `13_certification` gains `hg_nominal_attainability`; `15_validation` gains `hg_leave_one_storm_out`, `hg_recurrence` and `hg_outcome_evidence`; `16_solver_verification` gains `decompose = FALSE` in `hg_ilp_bounds` and `hg_exhaustive_ranks`; `17_sensitivity` gains `hg_miss_budget`, `hg_certification_supplement` and `hg_study_headlines`. Settings `miss_budgets` and `exhaustive_joint_states` join the certification block.
+
+6. A nominal rank is a point summary of a fractional average of assignments; it carries no guarantee and may lie outside the certified bounds unless the nominal shares are attainable (SB42).
+7. Miss-budget bounds follow the research in double precision and report near ties (SB44); every other certification statement is exact.
+8. Paper headlines come from `tables/phase5/headline_findings.csv`, which records numerator, denominator, unit and aggregation; sums across storms of per-storm maxima are not reported.

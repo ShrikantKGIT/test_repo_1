@@ -1,0 +1,113 @@
+cohort,headline,finding,formulation,numerator,denominator,value,unit,aggregation,source
+storms12,H01,top-k places,consequence,600,,600,storm-specific rank positions,"sum over storms of min(k, facilities)",certification
+storms12,H02,guaranteed in top k,consequence,456,600,0.76,facility-storm pairs / places,sum over storms,certification
+storms12,H03,assignment-dependent for top k,consequence,339,,339,facility-storm pairs,sum over storms,certification
+storms12,H04,storms with any assignment-dependent facility,consequence,10,12,0.8333333333333334,storms,count,certification
+storms12,H05,guaranteed in top 500,consequence,5800,6000,0.9666666666666667,facility-storm pairs / places,sum over storms,certification
+storms12,H06,assignment-dependent for top 500,consequence,500,,500,facility-storm pairs,sum over storms,certification
+storms12,H07,storms whose top k can change,consequence,10,12,0.8333333333333334,storms,count,turnover
+storms12,H08,median exact maximum turnover where positive,consequence,14.5,,14.5,places of k,median over storms,turnover
+storms12,H09,largest exact maximum turnover,consequence,28,50,0.56,places of k,maximum over storms,turnover
+storms12,H10,storms where sampling found less than the exact maximum,consequence,9,10,0.9,storms,count among storms with positive maximum,turnover
+storms12,H11,storms where sampling found at most half the exact maximum,consequence,4,10,0.4,storms,count among storms with positive maximum,turnover
+storms12,H12,median ratio of sampled to exact maximum,consequence,0.532563025210084,,0.532563025210084,ratio,median over storms with positive maximum,turnover
+storms12,H13,assignment-dependent facilities that looked stable in every sample,consequence,74,339,0.2182890855457227,facility-storm pairs,sum over storms,turnover
+storms12,H14,certified turnover bound attained,consequence,9,12,0.75,storms,count,turnover
+storms12,H15,nominal top-k facilities with a rank interval,consequence,497,600,0.8283333333333334,facility-storm pairs / places,sum over storms,rank_intervals
+storms12,H16,facilities entering the top k through history,consequence,61,600,0.10166666666666667,facility-storm pairs / places,sum over storms,environment_vs_history
+storms12,H17,"guaranteed in top k, weighting original, beta 1",consequence,456,600,0.76,facility-storm pairs / places,sum over storms,certification
+storms12,H17,"guaranteed in top k, weighting original, beta 0.5",consequence,521,600,0.8683333333333333,facility-storm pairs / places,sum over storms,certification
+storms12,H17,"guaranteed in top k, weighting original, beta 2",consequence,350,600,0.5833333333333334,facility-storm pairs / places,sum over storms,certification
+storms12,H17,"guaranteed in top k, weighting unweighted, beta 1",consequence,294,600,0.49,facility-storm pairs / places,sum over storms,certification
+storms12,H17,"guaranteed in top k, weighting inverse_exposure, beta 1",consequence,430,600,0.7166666666666667,facility-storm pairs / places,sum over storms,certification
+storms12,H17,"guaranteed in top k, weighting inverse_square_root, beta 1",consequence,300,600,0.5,facility-storm pairs / places,sum over storms,certification
+storms12,H01,top-k places,release,600,,600,storm-specific rank positions,"sum over storms of min(k, facilities)",certification
+storms12,H02,guaranteed in top k,release,471,600,0.785,facility-storm pairs / places,sum over storms,certification
+storms12,H03,assignment-dependent for top k,release,276,,276,facility-storm pairs,sum over storms,certification
+storms12,H04,storms with any assignment-dependent facility,release,10,12,0.8333333333333334,storms,count,certification
+storms12,H05,guaranteed in top 500,release,5844,6000,0.974,facility-storm pairs / places,sum over storms,certification
+storms12,H06,assignment-dependent for top 500,release,388,,388,facility-storm pairs,sum over storms,certification
+storms12,H07,storms whose top k can change,release,10,12,0.8333333333333334,storms,count,turnover
+storms12,H08,median exact maximum turnover where positive,release,12,,12,places of k,median over storms,turnover
+storms12,H09,largest exact maximum turnover,release,23,50,0.46,places of k,maximum over storms,turnover
+storms12,H10,storms where sampling found less than the exact maximum,release,9,10,0.9,storms,count among storms with positive maximum,turnover
+storms12,H11,storms where sampling found at most half the exact maximum,release,3,10,0.3,storms,count among storms with positive maximum,turnover
+storms12,H12,median ratio of sampled to exact maximum,release,0.59935897435897445,,0.59935897435897445,ratio,median over storms with positive maximum,turnover
+storms12,H13,assignment-dependent facilities that looked stable in every sample,release,61,276,0.2210144927536232,facility-storm pairs,sum over storms,turnover
+storms12,H14,certified turnover bound attained,release,9,12,0.75,storms,count,turnover
+storms12,H15,nominal top-k facilities with a rank interval,release,476,600,0.7933333333333333,facility-storm pairs / places,sum over storms,rank_intervals
+storms12,H16,facilities entering the top k through history,release,61,600,0.10166666666666667,facility-storm pairs / places,sum over storms,environment_vs_history
+storms12,H17,"guaranteed in top k, weighting original, beta 1",release,471,600,0.785,facility-storm pairs / places,sum over storms,certification
+storms12,H17,"guaranteed in top k, weighting unweighted, beta 1",release,303,600,0.505,facility-storm pairs / places,sum over storms,certification
+storms12,H17,"guaranteed in top k, weighting inverse_exposure, beta 1",release,453,600,0.755,facility-storm pairs / places,sum over storms,certification
+storms12,H17,"guaranteed in top k, weighting inverse_square_root, beta 1",release,318,600,0.53,facility-storm pairs / places,sum over storms,certification
+storms12,H18,"recall, nominal_rank, k = 50 (quarantined)",consequence,2,62,0.03225806451612903,facility-storm positive pairs,pooled over storms,recall
+storms12,H18,"recall, nominal_rank, k = 500 (quarantined)",consequence,15,62,0.24193548387096775,facility-storm positive pairs,pooled over storms,recall
+storms12,H18,"recall, environmental_rank, k = 50 (quarantined)",consequence,0,62,0,facility-storm positive pairs,pooled over storms,recall
+storms12,H18,"recall, environmental_rank, k = 500 (quarantined)",consequence,13,62,0.20967741935483872,facility-storm positive pairs,pooled over storms,recall
+storms12,H18,"recall, lower_rank, k = 50 (quarantined)",consequence,8,62,0.12903225806451613,facility-storm positive pairs,pooled over storms,recall
+storms12,H18,"recall, lower_rank, k = 500 (quarantined)",consequence,20,62,0.3225806451612903,facility-storm positive pairs,pooled over storms,recall
+storms12,H18,"recall, upper_rank, k = 50 (quarantined)",consequence,0,62,0,facility-storm positive pairs,pooled over storms,recall
+storms12,H18,"recall, upper_rank, k = 500 (quarantined)",consequence,12,62,0.1935483870967742,facility-storm positive pairs,pooled over storms,recall
+storms12,H19,leakage violations,both,0,2320,0,contributing options,sum over storms,leakage
+storms12,H20,1/sqrt(D) near-tied pairs compared exactly,both,351008,,351008,adjacent pairs,sum over storms and formulations,certification
+storms12,H21,integer program agrees with certified bounds,consequence,30,30,1,facilities,sum over storms,solver_ilp
+storms12,H22,bound witnesses replay,both,200,200,1,facilities,sum over storms,solver_replay
+storms12,H23,components enumerated without disagreement,both,535,556,0.9622302158273381,components,sum over storms,solver_states
+storms12,H24,single-incident removals that change the nominal top k,consequence,27,1729,0.015615962984384037,incident removals,sum over storms,leave_one_out
+cohort32,H01,top-k places,consequence,1525,,1525,storm-specific rank positions,"sum over storms of min(k, facilities)",certification
+cohort32,H02,guaranteed in top k,consequence,1259,1525,0.8255737704918032,facility-storm pairs / places,sum over storms,certification
+cohort32,H03,assignment-dependent for top k,consequence,619,,619,facility-storm pairs,sum over storms,certification
+cohort32,H04,storms with any assignment-dependent facility,consequence,23,32,0.71875,storms,count,certification
+cohort32,H05,guaranteed in top 500,consequence,14412,14722,0.9789430783860888,facility-storm pairs / places,sum over storms,certification
+cohort32,H06,assignment-dependent for top 500,consequence,797,,797,facility-storm pairs,sum over storms,certification
+cohort32,H07,storms whose top k can change,consequence,23,32,0.71875,storms,count,turnover
+cohort32,H08,median exact maximum turnover where positive,consequence,11,,11,places of k,median over storms,turnover
+cohort32,H09,largest exact maximum turnover,consequence,31,50,0.62,places of k,maximum over storms,turnover
+cohort32,H10,storms where sampling found less than the exact maximum,consequence,17,23,0.7391304347826086,storms,count among storms with positive maximum,turnover
+cohort32,H11,storms where sampling found at most half the exact maximum,consequence,8,23,0.34782608695652173,storms,count among storms with positive maximum,turnover
+cohort32,H12,median ratio of sampled to exact maximum,consequence,0.6,,0.6,ratio,median over storms with positive maximum,turnover
+cohort32,H13,assignment-dependent facilities that looked stable in every sample,consequence,135,619,0.21809369951534732,facility-storm pairs,sum over storms,turnover
+cohort32,H14,certified turnover bound attained,consequence,28,32,0.875,storms,count,turnover
+cohort32,H15,nominal top-k facilities with a rank interval,consequence,1137,1525,0.7455737704918033,facility-storm pairs / places,sum over storms,rank_intervals
+cohort32,H16,facilities entering the top k through history,consequence,127,1525,0.08327868852459017,facility-storm pairs / places,sum over storms,environment_vs_history
+cohort32,H17,"guaranteed in top k, weighting original, beta 1",consequence,1259,1525,0.8255737704918032,facility-storm pairs / places,sum over storms,certification
+cohort32,H17,"guaranteed in top k, weighting original, beta 0.5",consequence,1375,1525,0.9016393442622951,facility-storm pairs / places,sum over storms,certification
+cohort32,H17,"guaranteed in top k, weighting original, beta 2",consequence,1111,1525,0.7285245901639344,facility-storm pairs / places,sum over storms,certification
+cohort32,H17,"guaranteed in top k, weighting unweighted, beta 1",consequence,1025,1525,0.6721311475409836,facility-storm pairs / places,sum over storms,certification
+cohort32,H17,"guaranteed in top k, weighting inverse_exposure, beta 1",consequence,1228,1525,0.8052459016393443,facility-storm pairs / places,sum over storms,certification
+cohort32,H17,"guaranteed in top k, weighting inverse_square_root, beta 1",consequence,1041,1525,0.6826229508196722,facility-storm pairs / places,sum over storms,certification
+cohort32,H01,top-k places,release,1525,,1525,storm-specific rank positions,"sum over storms of min(k, facilities)",certification
+cohort32,H02,guaranteed in top k,release,1306,1525,0.8563934426229508,facility-storm pairs / places,sum over storms,certification
+cohort32,H03,assignment-dependent for top k,release,465,,465,facility-storm pairs,sum over storms,certification
+cohort32,H04,storms with any assignment-dependent facility,release,22,32,0.6875,storms,count,certification
+cohort32,H05,guaranteed in top 500,release,14469,14722,0.9828148349409047,facility-storm pairs / places,sum over storms,certification
+cohort32,H06,assignment-dependent for top 500,release,655,,655,facility-storm pairs,sum over storms,certification
+cohort32,H07,storms whose top k can change,release,22,32,0.6875,storms,count,turnover
+cohort32,H08,median exact maximum turnover where positive,release,9.5,,9.5,places of k,median over storms,turnover
+cohort32,H09,largest exact maximum turnover,release,23,50,0.46,places of k,maximum over storms,turnover
+cohort32,H10,storms where sampling found less than the exact maximum,release,17,22,0.7727272727272727,storms,count among storms with positive maximum,turnover
+cohort32,H11,storms where sampling found at most half the exact maximum,release,3,22,0.13636363636363635,storms,count among storms with positive maximum,turnover
+cohort32,H12,median ratio of sampled to exact maximum,release,0.6258741258741258,,0.6258741258741258,ratio,median over storms with positive maximum,turnover
+cohort32,H13,assignment-dependent facilities that looked stable in every sample,release,90,465,0.1935483870967742,facility-storm pairs,sum over storms,turnover
+cohort32,H14,certified turnover bound attained,release,28,32,0.875,storms,count,turnover
+cohort32,H15,nominal top-k facilities with a rank interval,release,1110,1525,0.7278688524590164,facility-storm pairs / places,sum over storms,rank_intervals
+cohort32,H16,facilities entering the top k through history,release,119,1525,0.0780327868852459,facility-storm pairs / places,sum over storms,environment_vs_history
+cohort32,H17,"guaranteed in top k, weighting original, beta 1",release,1306,1525,0.8563934426229508,facility-storm pairs / places,sum over storms,certification
+cohort32,H17,"guaranteed in top k, weighting unweighted, beta 1",release,1044,1525,0.6845901639344262,facility-storm pairs / places,sum over storms,certification
+cohort32,H17,"guaranteed in top k, weighting inverse_exposure, beta 1",release,1278,1525,0.8380327868852459,facility-storm pairs / places,sum over storms,certification
+cohort32,H17,"guaranteed in top k, weighting inverse_square_root, beta 1",release,1078,1525,0.7068852459016394,facility-storm pairs / places,sum over storms,certification
+cohort32,H18,"recall, nominal_rank, k = 50 (quarantined)",consequence,2,74,0.02702702702702703,facility-storm positive pairs,pooled over storms,recall
+cohort32,H18,"recall, nominal_rank, k = 500 (quarantined)",consequence,20,74,0.2702702702702703,facility-storm positive pairs,pooled over storms,recall
+cohort32,H18,"recall, environmental_rank, k = 50 (quarantined)",consequence,0,74,0,facility-storm positive pairs,pooled over storms,recall
+cohort32,H18,"recall, environmental_rank, k = 500 (quarantined)",consequence,19,74,0.25675675675675674,facility-storm positive pairs,pooled over storms,recall
+cohort32,H18,"recall, lower_rank, k = 50 (quarantined)",consequence,8,74,0.10810810810810811,facility-storm positive pairs,pooled over storms,recall
+cohort32,H18,"recall, lower_rank, k = 500 (quarantined)",consequence,25,74,0.33783783783783783,facility-storm positive pairs,pooled over storms,recall
+cohort32,H18,"recall, upper_rank, k = 50 (quarantined)",consequence,0,74,0,facility-storm positive pairs,pooled over storms,recall
+cohort32,H18,"recall, upper_rank, k = 500 (quarantined)",consequence,19,74,0.25675675675675674,facility-storm positive pairs,pooled over storms,recall
+cohort32,H19,leakage violations,both,0,3565,0,contributing options,sum over storms,leakage
+cohort32,H20,1/sqrt(D) near-tied pairs compared exactly,both,641370,,641370,adjacent pairs,sum over storms and formulations,certification
+cohort32,H21,integer program agrees with certified bounds,consequence,69,69,1,facilities,sum over storms,solver_ilp
+cohort32,H22,bound witnesses replay,both,405,405,1,facilities,sum over storms,solver_replay
+cohort32,H23,components enumerated without disagreement,both,818,850,0.9623529411764706,components,sum over storms,solver_states
+cohort32,H24,single-incident removals that change the nominal top k,consequence,114,2679,0.0425531914893617,incident removals,sum over storms,leave_one_out

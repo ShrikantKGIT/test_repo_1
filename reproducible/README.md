@@ -26,7 +26,8 @@ This folder holds the parameter-driven R `targets` rebuild of the HazardGraph re
 | `PHASE4_REPORT.md` | Phase 4 results, regression differences and remaining blockers |
 | `manifests/phase5_verification.csv` | Phase 5 checks for certification, turnover, validation, solver verification and sensitivity |
 | `tables/phase5/` | Phase 5 paper tables for the 12-storm regression cohort and the 32-storm cohort: certification, rank intervals, turnover against Monte Carlo, sensitivity, policies, solver checks, leakage and quarantined recall (aggregates only) |
-| `PHASE5_REPORT.md` | Phase 5 results, regression differences and remaining blockers |
+| `PHASE5_REPORT.md` | Phase 5 results, supplement (nominal attainability, rank discrepancy audit, rebuilt research analyses), regression differences and remaining blockers |
+| `tables/phase5/headline_findings.csv` | Every Phase 5 headline with numerator, denominator, unit and aggregation |
 | `manifests/scientific_blocker_status.csv` | Every scientific blocker as PASS, FAIL, QUARANTINED, PROVISIONAL, PENDING or BLOCKED, with evidence |
 | `manifests/supportable_claims.csv` | Scientific claims as supportable, not supportable or pending on verified evidence, with the records behind each |
 | `manifests/human_verification_summary.csv` | Decisions that need independent human verification, by task, priority and reason (case-level list kept private, EV28) |

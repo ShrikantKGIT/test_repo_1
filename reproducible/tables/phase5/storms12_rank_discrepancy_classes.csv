@@ -1,0 +1,15 @@
+target_storm,formulation,class,pairs
+AL072008,consequence,exact tie ordered by double rounding,6
+AL092004,consequence,exact tie ordered by double rounding,6
+AL092007,consequence,exact tie ordered by double rounding,8
+AL092008,consequence,exact tie ordered by double rounding,4
+AL092023,consequence,exact tie ordered by double rounding,12
+AL112019,consequence,exact tie ordered by double rounding,5
+AL182005,consequence,exact tie ordered by double rounding,6
+AL262020,consequence,exact tie ordered by double rounding,4
+AL072008,release,exact tie ordered by double rounding,6
+AL092004,release,exact tie ordered by double rounding,4
+AL092023,release,exact tie ordered by double rounding,12
+AL132020,release,exact tie ordered by double rounding,2
+AL182005,release,exact tie ordered by double rounding,4
+AL262020,release,exact tie ordered by double rounding,8

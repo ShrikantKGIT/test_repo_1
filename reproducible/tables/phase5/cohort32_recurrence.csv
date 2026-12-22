@@ -1,0 +1,8 @@
+scope,observations,unique_facilities,recurring_facilities,observations_from_recurring,maximum_storms,recurring_pct
+all screened facility-storm rows,1008197,193690,154713,969220,18,79.8766069492488
+facility_linked positives,74,58,12,28,3,20.689655172413794
+facility_linked positives outside AL092017,48,42,6,12,2,14.285714285714285
+storm_text_attributed positives,12,11,1,2,2,9.090909090909092
+storm_text_attributed positives outside AL092017,8,7,1,2,2,14.285714285714285
+non_harvey_no_overlap_candidate positives,7,7,0,0,1,0
+non_harvey_no_overlap_candidate positives outside AL092017,7,7,0,0,1,0

@@ -1,0 +1,5 @@
+k,method,cluster,estimate,lower,upper,clusters,B,metric_state
+50,nominal_rank,facility,0.03225806451612903,0,0.08333333333333333,50,2000,quarantined
+50,environmental_rank,facility,0,0,0,50,2000,quarantined
+500,nominal_rank,facility,0.24193548387096775,0.14285714285714285,0.34329524253731336,50,2000,quarantined
+500,environmental_rank,facility,0.20967741935483872,0.11475409836065574,0.3076923076923077,50,2000,quarantined
