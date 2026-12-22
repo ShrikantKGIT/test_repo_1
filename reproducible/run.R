@@ -162,10 +162,11 @@ hg_publish <- function(s, paths, run_id = Sys.getenv("HG_RUN_ID")) {
 }
 
 # Freeze every input that a run would otherwise download from a provider URL: copy it, check it, store it in HazardGraph_rebuild_runs/frozen_inputs
-hg_freeze_inputs <- function(paths, s) {
-  lg <- file.path(paths$root, "tests", "logic"); pa <- rbind(utils::read.csv(file.path(lg, "fixtures_phase3a.csv"), colClasses = "character"), utils::read.csv(file.path(lg, "fixtures_phase4.csv"), colClasses = "character"))
+hg_freeze_inputs <- function(paths, s, only = NULL) {   # only: optional regular expression on target paths
+  lg <- file.path(paths$root, "tests", "logic"); fs <- file.path(lg, c("fixtures_phase3a.csv", "fixtures_phase4.csv", "fixtures_phase6.csv"))
+  pa <- do.call(rbind, lapply(fs[file.exists(fs)], function(f) utils::read.csv(f, colClasses = "character")))
   pa <- pa[pa$kind == "url" & !duplicated(pa$target), ]; fx <- utils::read.csv(file.path(lg, "fixtures.csv"), colClasses = "character"); fx <- fx[fx$source == "github", ]
-  x <- rbind(data.frame(target = pa$target, url = pa$url, md5 = pa$md5), data.frame(target = fx$fixture_path, url = fx$url, md5 = fx$md5))
+  x <- rbind(data.frame(target = pa$target, url = pa$url, md5 = pa$md5), data.frame(target = fx$fixture_path, url = fx$url, md5 = fx$md5)); if (!is.null(only)) x <- x[grepl(only, x$target), ]
   l <- googledrive::drive_ls(googledrive::as_id(s$runs_folder)); k <- l$id[l$name == "frozen_inputs"]
   fid <- if (length(k)) googledrive::as_id(k[1]) else googledrive::as_id(googledrive::drive_mkdir("frozen_inputs", path = googledrive::as_id(s$runs_folder))$id)
   have <- googledrive::drive_ls(fid); x$drive_name <- gsub("/", "__", x$target); x$drive_file_id <- ""; x$sha256 <- ""; x$bytes <- NA_real_; x$check <- ""
@@ -186,3 +187,47 @@ hg_release_put <- function(s, f) { d <- hg_release_folder(s); if (!basename(f) %
 hg_release_get <- function(s, paths, name) { l <- googledrive::drive_ls(hg_release_folder(s)); n <- if (grepl("\\.rds$", name)) name else paste0("hg_release_", name, ".rds")
   k <- which(l$name == n); if (!length(k)) stop("History release not found: ", n); p <- file.path(paths$release, n); dir.create(paths$release, showWarnings = FALSE)
   googledrive::drive_download(googledrive::as_id(l$id[k[1]]), p, overwrite = TRUE); p }
+
+# Cross-state assembly (aggregate outputs only): latest full run per profile, delta checks recomputed from each saved store with the current code,
+# cross-state headline and cohort tables, one package uploaded to the runs folder
+hg_latest_runs <- function(s, profiles) {
+  l <- googledrive::drive_ls(googledrive::as_id(s$runs_folder)); l <- l[grepl("^pipeline_", l$name), ]; l <- l[order(l$name, decreasing = TRUE), ]; out <- list()
+  for (i in seq_len(nrow(l))) { f <- googledrive::drive_ls(googledrive::as_id(l$id[i])); k <- which(f$name == "run_manifest.json"); if (!length(k)) next
+    t <- tempfile(fileext = ".json"); googledrive::drive_download(googledrive::as_id(f$id[k[1]]), t, overwrite = TRUE); m <- jsonlite::fromJSON(t)
+    if (m$profile %in% profiles && is.null(out[[m$profile]]) && identical(m$mode %||% "full", "full")) out[[m$profile]] <- list(run_id = l$name[i], id = l$id[i], manifest = m)
+    if (all(profiles %in% names(out))) break }
+  if (length(miss <- setdiff(profiles, names(out)))) stop("No published full run for: ", paste(miss, collapse = ", ")); out[profiles]
+}
+hg_drive_get <- function(id, dir) {   # one run folder, recursively, without its delta subfolder
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE); f <- googledrive::drive_ls(googledrive::as_id(id))
+  for (i in seq_len(nrow(f))) if (f$drive_resource[[i]]$mimeType == "application/vnd.google-apps.folder") { if (f$name[i] != "delta") hg_drive_get(f$id[i], file.path(dir, f$name[i])) } else
+    googledrive::drive_download(googledrive::as_id(f$id[i]), file.path(dir, f$name[i]), overwrite = TRUE)
+  invisible(dir)
+}
+hg_assemble <- function(profiles, s = hg_run_settings(), paths = hg_run_paths(), tri_freeze = "^zenodo/US_20(05|12|14|17|21)[.]zip$") {
+  for (d in c(paths$out, paths$inputs)) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+  runs <- hg_latest_runs(s, profiles); pk <- file.path(paths$out, "phase6_package"); unlink(pk, recursive = TRUE); dir.create(pk, recursive = TRUE); rows <- list(); tests <- list(); coh <- list()
+  for (p in profiles) { r <- runs[[p]]; cfg <- hg_config(p); lab <- cfg$profile$report_label; d <- file.path(pk, lab); hg_drive_get(r$id, d); hg_log(paths, "Fetched ", r$run_id, " (", p, ")")
+    ps <- paths; ps$store <- file.path(paths$out, "stores", p, "hg_store"); dir.create(dirname(ps$store), recursive = TRUE, showWarnings = FALSE); hg_store_restore(s, ps, p)
+    Sys.setenv(HG_PROFILE = p, HG_MODE = "full", HG_ROOT = paths$root); sys.source(file.path(paths$root, "_targets.R"), envir = globalenv())
+    g <- function(n) targets::tar_read_raw(n, store = ps$store)
+    dc <- hg_tg_delta_check(g("history"), g("history_candidates"), g("periods"), g("cohort"), g("env"), g("catalog"), g("environment"), g("cert_storm"), g("storm_ids"), g("P"))
+    utils::write.csv(dc, file.path(d, "tables", paste0(lab, "_delta_check.csv")), row.names = FALSE)
+    tp <- utils::read.csv(file.path(d, "test_pipeline.csv")); k <- grepl("corrected records", tp$check); tp$passed[k] <- all(dc$passed); tp$detail[k] <- if (all(dc$passed)) "recomputed from the saved store" else paste(dc$check[!dc$passed], collapse = "; ")
+    utils::write.csv(tp, file.path(d, "test_pipeline.csv"), row.names = FALSE); tests[[p]] <- cbind(state = cfg$profile$state_abbr, run = r$run_id, commit = substr(r$manifest$commit, 1, 7), tp)
+    h <- utils::read.csv(file.path(d, "tables", paste0(lab, "_headline_findings.csv"))); rows[[p]] <- cbind(state = cfg$profile$state_abbr, h)
+    co <- g("cohort"); lim <- file.path(d, "tables", paste0(lab, "_limitations.csv")); lm <- if (file.exists(lim)) utils::read.csv(lim) else data.frame(target_storm = character(), message = character())
+    ce <- g("cert")$certification; ce <- ce[ce$weighting == cfg$profile$scoring$certification$primary & ce$beta == 1, ]
+    coh[[p]] <- data.frame(state = cfg$profile$state_abbr, run = r$run_id, storms = nrow(co), storm_days = sum(co$days), first = min(as.character(co$start_date)), last = max(as.character(co$end_date)),
+                           facility_storm_rows = nrow(g("env")), certified_storms = length(unique(ce$target_storm)), storms_without_exact_turnover = length(unique(lm$target_storm[grepl("State pairs", lm$message)])),
+                           storms_over_enumeration_cap = length(unique(lm$target_storm[grepl("state expansion", lm$message)])), delta_checks_pass = all(dc$passed)) }
+  H <- do.call(rbind, rows); W <- stats::reshape(H[c("state", "headline", "finding", "formulation", "numerator", "denominator", "value")], idvar = c("headline", "finding", "formulation"), timevar = "state", direction = "wide")
+  dir.create(file.path(pk, "cross_state"), showWarnings = FALSE)
+  utils::write.csv(W, file.path(pk, "cross_state", "headline_findings_by_state.csv"), row.names = FALSE); utils::write.csv(do.call(rbind, coh), file.path(pk, "cross_state", "cohorts_by_state.csv"), row.names = FALSE)
+  utils::write.csv(do.call(rbind, tests), file.path(pk, "cross_state", "tests_by_state.csv"), row.names = FALSE)
+  if (!is.null(tri_freeze)) { fr <- hg_freeze_inputs(paths, s, tri_freeze); m <- utils::read.csv(file.path(paths$root, "manifests", "frozen_inputs.csv"), colClasses = "character"); fr[] <- lapply(fr, as.character)
+    utils::write.csv(rbind(m[!m$target %in% fr$target, ], fr[names(m)]), file.path(pk, "frozen_inputs.csv"), row.names = FALSE) }
+  t <- file.path(paths$out, format(Sys.time(), "phase6_package_%Y%m%dT%H%M%SZ.tar.gz", tz = "UTC")); old <- setwd(paths$out); on.exit(setwd(old)); utils::tar(t, "phase6_package", compression = "gzip")
+  up <- googledrive::drive_upload(t, path = googledrive::as_id(s$runs_folder), name = basename(t)); hg_log(paths, "Package ", basename(t), " (", round(file.size(t) / 1e6, 1), " MB) uploaded: ", up$id)
+  list(file = t, id = up$id, cohorts = do.call(rbind, coh), tests = do.call(rbind, tests))
+}
