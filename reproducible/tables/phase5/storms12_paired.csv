@@ -1,0 +1,3 @@
+k,comparison,a_only,b_only,p_value,metric_state
+50,nominal_vs_environmental,2,0,0.5,quarantined
+500,nominal_vs_environmental,2,0,0.5,quarantined

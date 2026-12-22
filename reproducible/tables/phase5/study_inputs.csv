@@ -1,0 +1,3 @@
+cohort,storms,outcome_positives,outcome_set,metric_state
+storms12,10,57,facility_linked,quarantined
+cohort32,32,74,facility_linked,quarantined

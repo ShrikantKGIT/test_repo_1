@@ -298,3 +298,25 @@ Rules carried into later phases:
 4. The corrected cohort uses provider snapshots in NAD83, registry CREATE_DATE on or before the storm start, QC score-ready rows, B8 = 0.92 (provisional) and cohort storms for D. Every link is an algorithmic candidate (SB40); results are retrospective reconstructions.
 
 Colab: `HazardGraph_Phase4_historical_scoring.ipynb` runs the test logic for 01, 04, 09, 11 and 12 and builds the cohort, caching each storm environment in `HazardGraph_rebuild_runs/phase4_cache`. Locally (R 4.3.3): 150 tests, 1,009 expectations, 0 failures, 32 skipped.
+
+## 17. Phase 5 implementation record
+
+Scope: certification, optimization and validation. New modules `R/13_certification.R` to `R/17_sensitivity.R`; settings in `config/study.yml` (`profiles.tx_independent_2004_2024.scoring.certification`).
+
+| Module | Functions | Purpose |
+| --- | --- | --- |
+| 13_certification | `hg_assignment_graph`, `hg_component_states`, `hg_limbs`, `hg_limb_norm`, `hg_limb_mul`, `hg_big_cmp`, `hg_sign2`, `hg_sign3`, `hg_cert_keys`, `hg_ahead`, `hg_exact_bounds`, `hg_certify_storm`, `hg_certify`, `hg_storm_states` | assignment graph and components, integer keys (algebraic comparison under 1/sqrt(D)), exact rank bounds, guaranteed top-k classes |
+| 14_turnover | `hg_turnover_problem`, `hg_wins`, `hg_feasible_thresholds`, `hg_turnover_dp`, `hg_turnover`, `hg_assignment` | exact maximum top-k turnover by dynamic programming over components, witness reconstruction |
+| 15_validation | `hg_leakage_audit`, `hg_policy`, `hg_policy_summary`, `hg_recall`, `hg_paired_tests`, `hg_cluster_bootstrap` | leakage audit, inspection policies, descriptive outcome statistics (quarantined) |
+| 16_solver_verification | `hg_bruteforce_states`, `hg_states_agree`, `hg_replay_ranks`, `hg_replay_bounds`, `hg_replay_turnover`, `hg_ilp_bounds`, `hg_lemma_audit` | independent enumeration, integer program, witness replay, guarantee checks |
+| 17_sensitivity | `hg_monte_carlo`, `hg_cert_counts`, `hg_ablation`, `hg_missing_candidates`, `hg_leave_one_out`, `hg_certification_study` | Monte Carlo against exact turnover, weighting, beta, missing-candidate, ablation and leave-one-out analyses; cohort study driver |
+
+Rules carried into later phases:
+
+1. Certification is exact: integer keys on the common scale lcm(E denominator, 1 + D) times the beta denominator, guarded below 2^53; ties break by radix REGISTRY_ID. Under 1/sqrt(D) every adjacent pair within 1e-9 is compared algebraically (SB39 resolved).
+2. A component's states are its distinct facility count vectors; bounds use exact own-score conditioning for facilities straddling k. A nominal rank is a point summary and may fall outside the bounds (SB42).
+3. Turnover thresholds are values an assignment attains as its Kp-th place; the DP minimises overlap over threshold pairs and the witness is replayed by direct ranking.
+4. Guarantees are conditional on the scoring model, the B8 = 0.92 links and the candidate sets (SB11, SB40). Outcome statistics use the TCEQ facility-linked set and are labelled quarantined (SB20, SB36); the 12-storm cohort is a regression set.
+5. Facility-level certification is written only to the private run folder; `tables/phase5/` holds aggregates.
+
+Colab: `HazardGraph_Phase5_certification_v2.ipynb` (run `phase5_20261222T014815Z`, commit `42649d2`) runs the test logic for 13-17 and `hg_certification_study` on both cohorts (9.8 and 14.9 minutes on two cores), reading the Phase 4 cache. Test logic: 14 pass, 0 fail. Results: `PHASE5_REPORT.md`, `manifests/phase5_verification.csv`.

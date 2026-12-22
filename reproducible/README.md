@@ -2,7 +2,7 @@
 
 This folder holds the parameter-driven R `targets` rebuild of the HazardGraph research codebase (`revak18/Hurricane_Risk_Assessment`, baseline commit `83ebfd9`).
 
-**Current status: Phase 4.** `R/` holds modules 01-12 (setup, utilities, acquisition, facility inventories, incident intake, storms, environment, proximity, exposure, matching, historical evidence and scoring); see `BUILD_SPEC.md` section 16 and `manifests/phase4_verification.csv`. Phase 3A audited the source snapshots, the NRC and TCEQ review packages and the outcome-independent Texas cohort; see `PHASE3A_REPORT.md`, `BUILD_SPEC.md` section 15, `manifests/phase3a_verification.csv` and `manifests/scientific_blocker_status.csv`. Phase 3A regressions pass in Colab with pinned PROJ grids. Modules 13-18 and the orchestration files do not exist yet.
+**Current status: Phase 5.** `R/` holds modules 01-17: Phase 5 added certification, turnover, validation, solver verification and sensitivity (13-17); see `PHASE5_REPORT.md`, `BUILD_SPEC.md` section 17 and `manifests/phase5_verification.csv`. Phase 4 (modules 11 and 12, historical evidence and scoring) is recorded in `PHASE4_REPORT.md` and `BUILD_SPEC.md` section 16; Phase 3A audited the source snapshots, review packages and the outcome-independent Texas cohort (`PHASE3A_REPORT.md`). Module 18 and the orchestration files do not exist yet.
 
 | Path | Contents |
 | --- | --- |
@@ -24,6 +24,9 @@ This folder holds the parameter-driven R `targets` rebuild of the HazardGraph re
 | `manifests/phase4_verification.csv` | Phase 4 checks for historical evidence and scoring |
 | `tables/phase4/` | Phase 4 paper tables: cohort storms, comparator overlap, weighting sensitivity, original-versus-corrected comparison and audits (aggregates only) |
 | `PHASE4_REPORT.md` | Phase 4 results, regression differences and remaining blockers |
+| `manifests/phase5_verification.csv` | Phase 5 checks for certification, turnover, validation, solver verification and sensitivity |
+| `tables/phase5/` | Phase 5 paper tables for the 12-storm regression cohort and the 32-storm cohort: certification, rank intervals, turnover against Monte Carlo, sensitivity, policies, solver checks, leakage and quarantined recall (aggregates only) |
+| `PHASE5_REPORT.md` | Phase 5 results, regression differences and remaining blockers |
 | `manifests/scientific_blocker_status.csv` | Every scientific blocker as PASS, FAIL, QUARANTINED, PROVISIONAL, PENDING or BLOCKED, with evidence |
 | `manifests/supportable_claims.csv` | Scientific claims as supportable, not supportable or pending on verified evidence, with the records behind each |
 | `manifests/human_verification_summary.csv` | Decisions that need independent human verification, by task, priority and reason (case-level list kept private, EV28) |

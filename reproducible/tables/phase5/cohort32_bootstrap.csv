@@ -1,0 +1,3 @@
+k,method,estimate,lower,upper,clusters,B,metric_state
+50,nominal_rank,0.02702702702702703,0,0.04879554351099058,16,2000,quarantined
+500,nominal_rank,0.2702702702702703,0.15583694083694083,0.4528730703259003,16,2000,quarantined

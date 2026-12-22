@@ -1,0 +1,33 @@
+target_storm,formulation,weighting,beta,facilities,integer_scale,components,states,exact_targets,near_ties_checked,seconds,guaranteed50,dependent50,guaranteed500,dependent500,scenario
+AL012010,consequence,original,1,859,3432,0,0,0,,0.01375126838684082,50,0,500,0,no historical incidents
+AL022010,consequence,original,1,8582,34324,2,5,9,,0.10615301132202148,48,5,498,5,null option for every incident
+AL022015,consequence,original,1,107474,45138660,24,129,70,,2.9295427799224854,36,30,484,41,null option for every incident
+AL022019,consequence,original,1,15820,13287960,38,294,95,,1.4957659244537354,30,51,482,51,null option for every incident
+AL022024,consequence,original,1,122363,749604295440,94,958,106,,13.083254098892212,38,28,473,71,null option for every incident
+AL032017,consequence,original,1,47439,19923960,51,316,111,,4.112231016159058,23,57,476,57,null option for every incident
+AL032020,consequence,original,1,197,784,0,0,0,,0.013163566589355469,50,0,197,0,no historical incidents
+AL042008,consequence,original,1,12398,49588,0,0,0,,0.15468668937683105,50,0,500,0,no historical incidents
+AL042011,consequence,original,1,16823,1009320,4,9,13,,0.3664121627807617,46,9,498,5,null option for every incident
+AL052005,consequence,original,1,816,3260,0,0,0,,0.01251673698425293,50,0,500,0,no historical incidents
+AL052007,consequence,original,1,11367,136392,1,2,3,,0.11931777000427246,49,2,499,2,null option for every incident
+AL052008,consequence,original,1,81471,977640,21,102,63,,2.0911834239959717,33,35,488,31,null option for every incident
+AL062024,consequence,original,1,10,36,0,0,0,,0.006557464599609375,10,0,10,0,no historical incidents
+AL072008,consequence,original,1,11486,137820,14,75,44,,0.3402676582336426,40,23,490,25,null option for every incident
+AL072019,consequence,original,1,4824,115752,2,5,0,,0.066204071044921875,50,0,500,0,null option for every incident
+AL082020,consequence,original,1,12875,3244248,9,35,19,,0.1658916473388672,45,11,495,11,null option for every incident
+AL092004,consequence,original,1,12509,50032,0,0,0,,0.1296525001525879,50,0,500,0,no historical incidents
+AL092007,consequence,original,1,14245,56976,15,68,48,,0.39714980125427246,36,32,494,16,null option for every incident
+AL092008,consequence,original,1,61246,244980,21,102,49,,1.286360740661621,38,25,486,30,null option for every incident
+AL092012,consequence,original,1,3901,15600,1,3,3,,2.6918585300445557,49,2,499,2,null option for every incident
+AL092017,consequence,original,1,74129,93401280,55,324,117,,4.802077770233154,29,49,472,70,null option for every incident
+AL092023,consequence,original,1,18609,36843840,10,37,11,,0.4933164119720459,46,8,499,3,null option for every incident
+AL102010,consequence,original,1,62137,1242720,3,7,9,,0.8733656406402588,47,6,497,6,null option for every incident
+AL112019,consequence,original,1,72947,1011031560,87,682,173,,7.946269512176514,15,86,461,98,null option for every incident
+AL132011,consequence,original,1,3454,483420,27,186,68,,0.9162135124206543,35,33,482,40,null option for every incident
+AL132020,consequence,original,1,30671,85017240,78,512,125,,2.9312899112701416,25,57,470,76,null option for every incident
+AL142004,consequence,original,1,15,56,0,0,0,,0.01306295394897461,15,0,15,0,no historical incidents
+AL142020,consequence,original,1,2015,3987720,28,163,41,,0.5048971176147461,40,20,491,22,null option for every incident
+AL142021,consequence,original,1,75432,54364630320,94,957,145,,9.598501443862915,29,49,463,93,null option for every incident
+AL182005,consequence,original,1,14942,59764,0,0,0,,0.29142141342163086,50,0,500,0,no historical incidents
+AL222020,consequence,original,1,87925,5280715440,92,934,137,,10.356959819793701,29,50,467,88,null option for every incident
+AL262020,consequence,original,1,19216,21981960,79,749,115,,1.3712902069091797,27,51,471,71,null option for every incident

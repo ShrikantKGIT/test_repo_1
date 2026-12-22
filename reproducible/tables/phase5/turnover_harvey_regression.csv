@@ -1,0 +1,3 @@
+"target_storm","formulation","weighting","k","guaranteed","dependent","places","certified_upper_bound","thresholds","feasible_thresholds","pairs","exact_maximum","bound_attained","seconds","replay_agree","research_exact","research_bound","research_guaranteed","research_feasible","research_mc_maximum","scenarios","median_sampled","p95_sampled","maximum_sampled","apparent_stable"
+"AL092017","consequence","original",50,33,40,17,17,195,22,39,17,TRUE,0.32585072517395,TRUE,17,17,33,22,7,5000,3,5,9,8
+"AL092017","release","original",50,38,25,12,12,115,21,231,11,FALSE,1.00989317893982,TRUE,11,12,38,21,,5000,2,4,7,7
