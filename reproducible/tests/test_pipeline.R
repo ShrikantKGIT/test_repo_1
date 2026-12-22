@@ -1,7 +1,7 @@
 # Integrated verification: test logic for modules 01-18, pipeline structure and module coverage, resume after an interrupted run without recomputing
 # finished targets, and regressions of the pipeline outputs against the research references and the committed Phase 5 tables.
 # Usage: source("tests/test_pipeline.R"); hg_test_pipeline(store = <targets store>)   Results: <reports>/test_pipeline.csv and test_results.csv.
-hg_test_pipeline <- function(root = normalizePath(Sys.getenv("HG_ROOT", ".")), store = Sys.getenv("HG_STORE", ""), out = Sys.getenv("HG_REPORTS", "reports"), logic = TRUE, files = NULL) {
+hg_test_pipeline <- function(root = normalizePath(Sys.getenv("HG_ROOT", ".")), store = Sys.getenv("HG_STORE", ""), out = Sys.getenv("HG_REPORTS", "reports"), logic = TRUE, files = NULL, delta_store = "") {
   res <- list(); add <- function(group, check, passed, detail = "") res[[length(res) + 1]] <<- data.frame(group = group, check = check, passed = isTRUE(passed), detail = paste(detail, collapse = "; "))
   dir.create(out, recursive = TRUE, showWarnings = FALSE); script <- file.path(root, "_targets.R"); Sys.setenv(HG_ROOT = root)
   for (f in sort(list.files(file.path(root, "R"), "\\.R$", full.names = TRUE))) source(f)
@@ -37,8 +37,14 @@ hg_test_pipeline <- function(root = normalizePath(Sys.getenv("HG_ROOT", ".")), s
   if (nzchar(store) && file.exists(file.path(store, "meta", "meta"))) {   # the full run
     o <- targets::tar_outdated(script = script, store = store, callr_function = NULL, envir = globalenv()); add("full run", "no target is outdated after the run", length(o) == 0, head(o, 10))
     p <- targets::tar_progress(store = store); add("full run", "no target errored", !any(p$progress == "errored"))
+    dc <- targets::tar_read(delta_check, store = store); add("delta", "delta path equals the full run and corrected records touch later storms only", all(dc$passed), paste(dc$check[!dc$passed]))
+    ce <- targets::tar_read(cert, store = store); eq <- function(a, b, k) { a <- a[do.call(order, a[k]), ]; b <- b[do.call(order, b[k]), ]; rownames(a) <- rownames(b) <- NULL; isTRUE(all.equal(a, b, check.attributes = FALSE)) }
+    if (nzchar(delta_store) && file.exists(file.path(delta_store, "meta", "meta"))) { de <- targets::tar_read(cert, store = delta_store); af <- targets::tar_read(affected, store = delta_store)
+      add("delta", "an end-to-end delta run from the release equals the full run", eq(ce$certification, de$certification, c("target_storm", "formulation", "weighting", "beta")) &&
+          eq(ce$turnover, de$turnover, c("target_storm", "formulation")) && eq(ce$facility, de$facility, c("target_storm", "formulation", "REGISTRY_ID")), paste("recomputed:", paste(af, collapse = " "))) }
+    if (is.null(targets::tar_read(regression, store = store))) { x <- do.call(rbind, res); utils::write.csv(x, file.path(out, "test_pipeline.csv"), row.names = FALSE); print(x[c("group", "check", "passed")], row.names = FALSE); return(invisible(x)) }
     rg <- targets::tar_read(regression, store = store); add("regression", "12-storm certification and Harvey turnover equal the research tables", all(rg$result == "pass"), sprintf("%d of %d", sum(rg$result == "pass"), nrow(rg)))
-    ce <- targets::tar_read(cert, store = store); tb <- file.path(root, "tables", "phase5"); rd <- function(f) utils::read.csv(file.path(tb, f))
+    tb <- file.path(root, "tables", "phase5"); rd <- function(f) utils::read.csv(file.path(tb, f))
     k <- c("target_storm", "formulation", "weighting", "beta"); a <- merge(ce$certification, rd("cohort32_certification.csv"), by = k, suffixes = c("", ".ref"))
     v <- c("facilities", "integer_scale", "components", "states", "guaranteed50", "dependent50", "guaranteed500", "dependent500")
     add("regression", "32-storm certification equals the committed Phase 5 table", nrow(a) == nrow(rd("cohort32_certification.csv")) && all(vapply(v, function(x) isTRUE(all.equal(as.numeric(a[[x]]), as.numeric(a[[paste0(x, ".ref")]]))), NA)), sprintf("%d rows", nrow(a)))

@@ -117,6 +117,7 @@ profiles:
     description: North Carolina TRI facilities, Hurricane Ian (2022) screening prototype and statewide features
     state_abbr: NC
     state_fips: "37"
+    report_label: nc_cohort
     year: 2022
     storm_id: AL092022
     facility_universe: TRI 2022 reporters in NC with valid coordinates
@@ -211,6 +212,7 @@ profiles:
     description: Statewide North Carolina reported wind-radius exposure for Hurricane Ian; separate from the 100-mile screening prototype
     state_abbr: NC
     state_fips: "37"
+    report_label: nc_cohort
     year: 2022
     storm_id: AL092022
     facility_universe: TRI 2022 reporters in NC with valid coordinates
@@ -415,6 +417,7 @@ profiles:
     description: Outcome-independent Texas storm cohort, historical input availability and TCEQ outcome audit (confirmatory design)
     state_abbr: TX
     state_fips: "48"
+    report_label: cohort32
     cohort:
       basis: every Atlantic HURDAT2 system, any status, with a best-track fix within 200 km of the Texas boundary, 2004-2024
       states: [TX]
@@ -508,10 +511,11 @@ profiles:
     description: Outcome-independent Louisiana storm cohort; geographic transferability of the frozen Texas design (no outcome audit)
     state_abbr: LA
     state_fips: "22"
+    report_label: la_cohort
     cohort:
       basis: every Atlantic HURDAT2 system, any status, with a best-track fix within 200 km of the Louisiana boundary, 2004-2024
       states: [LA]
-      expected: null                              # set from the acquisition run before any scoring (parameters frozen)
+      expected: {storms: 41, storm_days: 349, rainfall_dates: 324, tri_years: 17}   # acquisition run acquisition_20261222T123212Z, before any scoring
       frozen_reference: null
       legacy_cohort: null
     census:
@@ -523,10 +527,11 @@ profiles:
     description: Outcome-independent North Carolina storm cohort; geographic transferability of the frozen Texas design (no outcome audit)
     state_abbr: NC
     state_fips: "37"
+    report_label: nc_cohort
     cohort:
       basis: every Atlantic HURDAT2 system, any status, with a best-track fix within 200 km of the North Carolina boundary, 2004-2024
       states: [NC]
-      expected: null
+      expected: {storms: 65, storm_days: 603, rainfall_dates: 554, tri_years: 20}   # acquisition run acquisition_20261222T123212Z, before any scoring
       frozen_reference: null
       legacy_cohort: null
     census:
