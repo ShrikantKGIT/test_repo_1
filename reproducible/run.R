@@ -111,7 +111,7 @@ hg_run <- function(profile = "tx_independent_2004_2024", targets = NULL, publish
   run_id <- format(Sys.time(), "pipeline_%Y%m%dT%H%M%SZ", tz = "UTC"); commit <- tryCatch(system2("git", c("-C", paths$root, "rev-parse", "HEAD"), stdout = TRUE), error = function(e) "")
   Sys.setenv(HG_ROOT = paths$root, HG_PROFILE = profile, HG_SNAPSHOTS = paths$snap, HG_FIXTURES = paths$fixtures, HG_REPORTS = paths$reports, HG_RUN_ID = run_id, HG_COMMIT = commit[1],
              HG_PROJ_GRIDS = paths$grids, HG_PROJ_GRIDS_MANIFEST = file.path(paths$root, "manifests", "proj_grids.csv"), LC_ALL = "C.UTF-8")
-  cfg <- hg_config(profile); hg_proj_network(FALSE); hg_proj_grids(paths$grids, file.path(paths$root, "manifests", "proj_grids.csv"))   # grids pinned before any transformation
+  cfg <- hg_config(profile); hg_proj_network(FALSE); hg_proj_grids(paths$grids, utils::read.csv(file.path(paths$root, "manifests", "proj_grids.csv"), colClasses = "character"))   # grids pinned before any transformation
   ps <- hg_proj_state(); hg_log(paths, "Run ", run_id, " (", profile, ", commit ", substr(commit[1], 1, 7), "); PROJ ", ps$proj, ", grid service ", ps$network)
   if (resume && drive && hg_store_restore(s, paths, profile)) hg_log(paths, "Store restored from Drive")
   script <- file.path(paths$root, "_targets.R"); t0 <- Sys.time()
