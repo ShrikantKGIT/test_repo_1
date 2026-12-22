@@ -445,6 +445,7 @@ profiles:
     census:
       sf1_positions: {sumlev: [9, 11], geocomp: [12, 13], state: [30, 31], county: [32, 34], tract: [56, 61], block: [63, 66], pop100: [293, 301], intptlat: [311, 319], intptlon: [320, 329]}
       state_totals: {"2000": 20851820, "2010": 25145561, "2020": 29145505}
+      files: {"2000": txgeo_uf1.zip, "2010": SRC27_tabblock2010_48_pophu.zip, "2020": SRC28_tl_2020_48_tabblock20.zip}
       point_method: block representative points, as in the research population step
     scoring:                                       # corrected scores for the 32-storm cohort (Phase 4): retrospective reconstruction, not prediction or validation
       facility_rule: registry CREATE_DATE on or before the storm start and a best-track fix within max_track_distance_km
@@ -500,3 +501,35 @@ profiles:
       cohort_storms: 32
       conf: 0.95
 
+  # Geographic transferability (Phase 6): the Texas design with every scoring and certification parameter frozen; only the state, its boundary
+  # cohort and its census inputs change. No outcome evidence exists for these states, so results show transfer of the framework, not validity.
+  la_independent_2004_2024:
+    extends: tx_independent_2004_2024
+    description: Outcome-independent Louisiana storm cohort; geographic transferability of the frozen Texas design (no outcome audit)
+    state_abbr: LA
+    state_fips: "22"
+    cohort:
+      basis: every Atlantic HURDAT2 system, any status, with a best-track fix within 200 km of the Louisiana boundary, 2004-2024
+      states: [LA]
+      expected: null                              # set from the acquisition run before any scoring (parameters frozen)
+      frozen_reference: null
+      legacy_cohort: null
+    census:
+      state_totals: {"2000": 4468976, "2010": 4533372, "2020": 4657757}
+      files: {"2000": census/lageo_uf1.zip, "2010": census/tabblock2010_22_pophu.zip, "2020": census/tl_2020_22_tabblock20.zip}
+    tceq_review_2026_12: null
+  nc_independent_2004_2024:
+    extends: tx_independent_2004_2024
+    description: Outcome-independent North Carolina storm cohort; geographic transferability of the frozen Texas design (no outcome audit)
+    state_abbr: NC
+    state_fips: "37"
+    cohort:
+      basis: every Atlantic HURDAT2 system, any status, with a best-track fix within 200 km of the North Carolina boundary, 2004-2024
+      states: [NC]
+      expected: null
+      frozen_reference: null
+      legacy_cohort: null
+    census:
+      state_totals: {"2000": 8049313, "2010": 9535483, "2020": 10439388}
+      files: {"2000": census/ncgeo_uf1.zip, "2010": census/tabblock2010_37_pophu.zip, "2020": census/tl_2020_37_tabblock20.zip}
+    tceq_review_2026_12: null

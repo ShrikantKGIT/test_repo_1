@@ -18,7 +18,10 @@ hg_is_colab <- function() nzchar(Sys.getenv("COLAB_RELEASE_TAG")) || dir.exists(
 hg_config <- function(profile, root = hg_root()) {
   cfg <- yaml::read_yaml(file.path(root, "config", "study.yml"))
   if (!profile %in% names(cfg$profiles)) stop("Unknown profile: ", profile, "; available: ", paste(names(cfg$profiles), collapse = ", "))
-  out <- list(name = profile, root = root, universal = cfg$universal, profile = cfg$profiles[[profile]])
+  pr <- cfg$profiles[[profile]]; seen <- profile
+  while (!is.null(pr$extends)) { b <- pr$extends; if (b %in% seen || !b %in% names(cfg$profiles)) stop("Profile ", profile, " extends an unknown or circular profile: ", b)   # a state profile inherits a base profile
+    seen <- c(seen, b); pr$extends <- NULL; pr <- utils::modifyList(cfg$profiles[[b]], pr) }
+  out <- list(name = profile, root = root, universal = cfg$universal, profile = pr)
   hg_validate_config(out)
 }
 

@@ -69,9 +69,10 @@ hg_fetch_grids <- function(paths) {
 }
 
 # Provider snapshots and review packages (tests/logic/fixtures_phase3a.csv and fixtures_phase4.csv): split archives reassembled, members extracted, checksums recorded
-hg_fetch_inputs <- function(paths, s) {
-  lg <- file.path(paths$root, "tests", "logic"); pa <- rbind(utils::read.csv(file.path(lg, "fixtures_phase3a.csv"), colClasses = "character"), utils::read.csv(file.path(lg, "fixtures_phase4.csv"), colClasses = "character"))
-  pa <- pa[!duplicated(paste(pa$target, pa$snapshot_name, pa$member)), ]; roots <- c(fixtures = paths$fixtures, snapshots = paths$snap)
+hg_fetch_inputs <- function(paths, s, only = NULL) {   # only: optional regular expression on target paths
+  lg <- file.path(paths$root, "tests", "logic"); fs <- file.path(lg, c("fixtures_phase3a.csv", "fixtures_phase4.csv", "fixtures_phase6.csv")); fs <- fs[file.exists(fs)]
+  pa <- do.call(rbind, lapply(fs, function(f) utils::read.csv(f, colClasses = "character")))
+  pa <- pa[!duplicated(paste(pa$target, pa$snapshot_name, pa$member)), ]; if (!is.null(only)) pa <- pa[grepl(only, pa$target), ]; roots <- c(fixtures = paths$fixtures, snapshots = paths$snap)
   ls <- googledrive::drive_ls(googledrive::as_id(s$snapshot_folder)); ls$id <- as.character(ls$id)
   snapshot <- function(name) { w <- file.path(paths$inputs, name); if (file.exists(w)) return(w)
     k <- which(ls$name == name); if (!length(k)) k <- which(startsWith(ls$name, paste0(name, ".part"))); k <- k[order(ls$name[k])]; if (!length(k)) stop("Snapshot not found: ", name)
@@ -143,4 +144,22 @@ hg_publish <- function(s, paths, run_id = Sys.getenv("HG_RUN_ID")) {
     googledrive::drive_upload(f, path = dest, name = basename(f), overwrite = TRUE) }
   for (f in list.files(paths$out, full.names = TRUE)) googledrive::drive_upload(f, path = d, name = basename(f), overwrite = TRUE)
   hg_log(paths, "Published to HazardGraph_rebuild_runs/", run_id); invisible(d)
+}
+
+# Freeze every input that a run would otherwise download from a provider URL: copy it, check it, store it in HazardGraph_rebuild_runs/frozen_inputs
+hg_freeze_inputs <- function(paths, s) {
+  lg <- file.path(paths$root, "tests", "logic"); pa <- rbind(utils::read.csv(file.path(lg, "fixtures_phase3a.csv"), colClasses = "character"), utils::read.csv(file.path(lg, "fixtures_phase4.csv"), colClasses = "character"))
+  pa <- pa[pa$kind == "url" & !duplicated(pa$target), ]; fx <- utils::read.csv(file.path(lg, "fixtures.csv"), colClasses = "character"); fx <- fx[fx$source == "github", ]
+  x <- rbind(data.frame(target = pa$target, url = pa$url, md5 = pa$md5), data.frame(target = fx$fixture_path, url = fx$url, md5 = fx$md5))
+  l <- googledrive::drive_ls(googledrive::as_id(s$runs_folder)); k <- l$id[l$name == "frozen_inputs"]
+  fid <- if (length(k)) googledrive::as_id(k[1]) else googledrive::as_id(googledrive::drive_mkdir("frozen_inputs", path = googledrive::as_id(s$runs_folder))$id)
+  have <- googledrive::drive_ls(fid); x$drive_name <- gsub("/", "__", x$target); x$drive_file_id <- ""; x$sha256 <- ""; x$bytes <- NA_real_; x$check <- ""
+  for (i in seq_len(nrow(x))) { f <- file.path(paths$inputs, x$drive_name[i])
+    ok <- FALSE; for (a in 1:3) if (!inherits(try(utils::download.file(x$url[i], f, mode = "wb", quiet = TRUE), silent = TRUE), "try-error")) { ok <- TRUE; break }
+    if (!ok) { x$check[i] <- "download_failed"; next }
+    m <- unname(tools::md5sum(f)); x$check[i] <- if (x$md5[i] == "") "recorded_first_observation" else if (m == x$md5[i]) "md5_match" else "md5_mismatch"
+    x$sha256[i] <- hg_sha256(f); x$bytes[i] <- file.size(f); if (x$md5[i] == "") x$md5[i] <- m
+    j <- which(have$name == x$drive_name[i]); d <- if (length(j)) googledrive::drive_update(googledrive::as_id(have$id[j[1]]), media = f) else googledrive::drive_upload(f, path = fid, name = x$drive_name[i])
+    x$drive_file_id[i] <- as.character(d$id); unlink(f) }
+  x$frozen_utc <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"); utils::write.csv(x, file.path(paths$out, "frozen_inputs.csv"), row.names = FALSE); x
 }
