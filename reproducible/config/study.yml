@@ -463,6 +463,20 @@ profiles:
       primary_weighting: original
       beta: 1
       budgets: [50, 500]
+      certification:                               # Phase 5: guarantees are conditional on the scoring model and the candidate options, not evidence of environmental risk
+        ks: [50, 500]
+        primary: original
+        weightings: [original, unweighted, inverse_exposure, inverse_square_root]
+        betas: [[1, 2], [2, 1]]                    # beta as numerator and denominator; beta = 1 is the primary run
+        turnover_k: 50
+        mc_scenarios: 5000                         # research Monte Carlo: 5,000 scenarios, 2,500 independent pairs
+        seed: 2027
+        replay_facilities: 10                      # exact-bound witnesses replayed by direct ranking per storm and formulation
+        ilp_facilities: 3                          # facilities checked by the independent integer program per storm (consequence)
+        inspection_budgets: [10, 25, 50, 100, 250, 500]
+        leave_one_out: true
+        bootstrap: 2000
+        outcome_set: facility_linked               # TCEQ outcome set used for descriptive recall; metric_state quarantined
       tri_source: SRC02 EDGI archive of EPA TRI Basic Plus (Zenodo 10.5281/zenodo.14649149), md5 checked against the record
       claim_scope: retrospective reconstruction from current provider archives; not a prospective prediction and not an empirical validation
     tceq_review_2026_12:                           # independent-review package (EV22, EV23)

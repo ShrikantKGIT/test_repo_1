@@ -1,0 +1,27 @@
+test_that("beta, weighting, missing-candidate, ablation and leave-one-out analyses run exactly on random instances", {
+  s <- synth(31, nf = 16, ni = 8); a1 <- hg_certify_storm(s$p, s$G, "original", ks = 5)$audit; ah <- hg_certify_storm(s$p, s$G, "original", ks = 5, beta_num = 1, beta_den = 2)$audit
+  expect_equal(ah$beta, 0.5); expect_equal(ah$integer_scale, 2 * a1$integer_scale)
+  b0 <- hg_certify_storm(s$p, s$G, "original", ks = 5, beta_num = 0)$cert; expect_true(all(b0$lower_rank == b0$upper_rank))   # without history every rank is fixed
+  m <- hg_missing_candidates(s$p, s$co, "T", "original", 5); expect_gte(m$dependent5 + m$guaranteed5, 5); expect_lte(m$guaranteed5, a1$guaranteed5)
+  ab <- hg_ablation(s$p, 5); expect_equal(sort(unique(ab$removed)), c("population", "rainfall", "tri", "wind")); expect_true(all(ab$overlap <= 5))
+  lo <- hg_leave_one_out(s$p, s$co, 5); expect_equal(nrow(lo), length(unique(s$co$incident_id[s$co$contributes]))); expect_true(all(lo$top_k_changes >= 0 & lo$top_k_changes <= 5))
+  mc <- hg_monte_carlo(hg_certify_storm(s$p, s$G, "original", ks = 5), s$G, 5, 200); expect_true(all(mc$frequency$frequency >= 0 & mc$frequency$frequency <= 1))
+})
+
+test_that("the cohort certification study produces every table and its guarantee checks hold", {
+  set.seed(5); n <- 80; ids <- sprintf("F%03d", 1:n)
+  env <- do.call(rbind, lapply(c("S1", "S2"), function(s) data.frame(REGISTRY_ID = ids, storm_id = s, vmax_sust = sample(1:9, n, TRUE), total_rain_mm = sample(1:12, n, TRUE), population_1km = sample(0:6, n, TRUE),
+    tri_reporter_matched = runif(n) < 0.3, rain_complete = TRUE, min_km = runif(n, 0, 200))))
+  co <- do.call(rbind, lapply(c("S1", "S2"), function(s) do.call(rbind, lapply(1:12, function(i) { k <- sample(1:3, 1)
+    data.frame(target_storm = s, incident_id = paste0(s, "_", i), REGISTRY_ID = sample(ids[1:30], k), storm_id = "P0", incident_date = as.Date("2000-01-01"), storm_end = as.Date("2000-01-05"), D = NA_integer_, contributes = TRUE) }))))
+  co$D <- as.integer(1 + match(co$REGISTRY_ID, ids) %% 4); co$options_k <- as.integer(stats::ave(seq_len(nrow(co)), co$target_storm, co$incident_id, FUN = length))
+  per <- data.frame(storm_id = c("P0", "S1", "S2"), storm_start = as.Date(c("2000-01-01", "2010-01-01", "2011-01-01")), storm_end = as.Date(c("2000-01-05", "2010-01-05", "2011-01-05")))
+  cfg <- list(ks = c(5, 20), primary = "original", weightings = c("original", "inverse_square_root"), betas = list(c(1, 2)), turnover_k = 5, mc_scenarios = 200, seed = 1, replay_facilities = 4,
+              ilp_facilities = 2, inspection_budgets = c(5, 10), leave_one_out = TRUE, bootstrap = 50, ready = "rain_complete")
+  r <- suppressMessages(hg_certification_study(env, co, cfg, per, data.frame(target_storm = "S1", REGISTRY_ID = ids[1:6])))
+  expect_true(all(c("certification", "rank_intervals", "environment_vs_history", "turnover", "solver_replay", "policies", "missing_candidates", "ablation", "lemmas", "leakage", "recall", "facility") %in% names(r)))
+  expect_equal(nrow(r$certification), 2 * 2 * 2 + 2); expect_true(all(r$lemmas$all_hold)); expect_true(all(r$turnover$replay_agree)); expect_equal(sum(r$solver_states$brute_failed), 0)
+  expect_equal(r$solver_replay$agree, r$solver_replay$replayed); if (!is.null(r$solver_ilp)) expect_equal(r$solver_ilp$agree, r$solver_ilp$checked)
+  expect_true(all(r$turnover$maximum_sampled <= r$turnover$exact_maximum)); expect_true(all(r$leakage$clean)); expect_true(all(r$recall$metric_state == "quarantined"))
+  expect_true(all(r$facility$lower_rank <= r$facility$upper_rank))
+})

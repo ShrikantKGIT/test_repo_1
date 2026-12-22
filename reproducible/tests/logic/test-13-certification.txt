@@ -1,0 +1,62 @@
+test_that("the assignment graph and component states of the 12-storm study reproduce the research optimization tables", {
+  so <- rd(rf("processed__historical_evidence__history_scoring_options.csv")); so$contributes <- hg_lgl(so$contributes); so$D <- as.integer(ifelse(so$D %in% c("", "NA"), NA, so$D))
+  g <- hg_assignment_graph(so); og <- rd(rf("processed__historical_evidence__optimization_graph_options.csv"))
+  k <- function(x) sort(paste(x$target_storm, x$incident_id, ifelse(is.na(x$REGISTRY_ID) | x$REGISTRY_ID == "NA", "-", x$REGISTRY_ID))); expect_identical(k(g), k(og))
+  ia <- rd(rf("processed__historical_evidence__integer_audit.csv")); ia <- ia[ia$formulation == "consequence", ]
+  st <- do.call(rbind, lapply(ia$target_storm, function(s) { G <- if (any(g$target_storm == s)) hg_storm_states(g, s) else list()
+    data.frame(target_storm = s, components = length(G), states = sum(vapply(G, function(x) nrow(x$S), 0L)), brute_checked = sum(vapply(G, function(x) isTRUE(hg_states_agree(x, x$rows)), TRUE)),
+               brute_failed = sum(vapply(G, function(x) identical(hg_states_agree(x, x$rows), FALSE), TRUE))) }))
+  expect_equal(st$components, as.integer(ia$components)); expect_equal(st$states, as.integer(ia$states)); expect_equal(st$brute_checked, as.integer(ia$brute_checked)); expect_equal(sum(st$brute_failed), 0)
+  record(st, "component_states_regression")
+})
+
+test_that("exact rank bounds equal the extremes over every assignment for random instances under each weighting", {
+  bad <- 0
+  for (wt in c("original", "unweighted", "inverse_exposure", "inverse_square_root")) for (seed in 1:8) {
+    s <- synth(seed, wt = wt, sq = wt == "inverse_square_root"); if (!length(s$G)) next
+    ce <- hg_certify_storm(s$p, s$G, wt, ks = c(3, 6), extra = seq_len(nrow(s$p))); b <- brute(s)
+    bad <- bad + sum(ce$cert$lower_rank != apply(b, 2, min) | ce$cert$upper_rank != apply(b, 2, max))
+  }
+  expect_equal(bad, 0)
+})
+
+test_that("algebraic comparisons are exact, including equal values and near ties", {
+  expect_equal(hg_sign3(2, 2, -1, 8, 0, 1), 0); expect_equal(hg_sign3(0, 1, 1, 2, -1, 2), 0); expect_equal(hg_sign3(1, 2, 1, 3, -1, 10), -1)
+  set.seed(5); x <- matrix(sample(-60:60, 300, TRUE), 100); s <- matrix(sample(1:30, 300, TRUE), 100)
+  v <- x[, 1] * sqrt(s[, 1]) + x[, 2] * sqrt(s[, 2]) + x[, 3] * sqrt(s[, 3]); k <- abs(v) > 1e-9
+  expect_equal(vapply(which(k), function(i) hg_sign3(x[i, 1], s[i, 1], x[i, 2], s[i, 2], x[i, 3], s[i, 3]), 0), sign(v[k]))
+  big <- 2^20; expect_equal(hg_sign3(big, 2, -big, 2, 1, 1), 1); expect_equal(hg_big_cmp(hg_limb_mul(hg_limbs(3e15), hg_limbs(3e15)), hg_limb_mul(hg_limbs(9e15), hg_limbs(1e15))), 0)
+  expect_error(hg_sign3(2^30, 1, -2^30, 2, 0, 1), "2\\^53")
+  s <- synth(3, wt = "inverse_square_root"); if (length(s$G)) { ky <- hg_cert_keys(s$p[order(s$p$REGISTRY_ID, method = "radix"), ], s$G, "inverse_square_root"); expect_true(ky$exact) }
+})
+
+test_that("certification classes, conservative bounds and guards behave as specified", {
+  s <- synth(7, nf = 30, ni = 10); ce <- hg_certify_storm(s$p, s$G, "original", ks = c(5, 10))
+  expect_true(all(ce$cert$lower_rank <= ce$cert$upper_rank))
+  expect_true(all(ce$audit$guaranteed5 <= 5) && ce$audit$guaranteed5 + ce$audit$dependent5 >= 5)
+  expect_equal(hg_certify(c(1, 6, 3), c(4, 9, 7), 5), c("guaranteed", "guaranteed_outside", "assignment_dependent"))
+  expect_equal(nrow(hg_assignment_graph(s$co, null_option = TRUE)), nrow(s$g) + length(unique(s$g$incident_id)))
+  expect_error(hg_component_states(s$g[s$g$component == 1, ], max_rows = 1), "exceeds")
+})
+
+test_that("the 12-storm certification reproduces the research integer-exact certification for both formulations", {
+  env <- rd(rf("processed__environment__environment_all_storms.csv")); so <- rd(rf("processed__historical_evidence__history_scoring_options.csv"))
+  so$contributes <- hg_lgl(so$contributes); so$D <- as.integer(ifelse(so$D %in% c("", "NA"), NA, so$D)); so$options_k <- as.integer(stats::ave(seq_len(nrow(so)), so$target_storm, so$incident_id, FUN = length))
+  g <- hg_assignment_graph(so); b <- hg_history_bounds(so, "original"); ia <- rd(rf("processed__historical_evidence__integer_audit.csv"))
+  er <- rd(rf("processed__historical_evidence__exact_rank_r.csv")); ic <- rd(rf("processed__historical_evidence__integer_cert.csv")); out <- NULL
+  for (form in c("consequence", "release")) { pr <- hg_priority(hg_environment_score(env, form), b)
+    for (s in unique(ia$target_storm)) { p <- pr[pr$target_storm == s, ]; G <- if (any(g$target_storm == s)) hg_storm_states(g, s) else list(); id <- sort(p$REGISTRY_ID, method = "radix")
+      ex <- if (form == "consequence") match(er$REGISTRY_ID[er$target_storm == s], id) else integer(0); ce <- hg_certify_storm(p, G, "original", c(50, 500), extra = ex)
+      r <- ia[ia$target_storm == s & ia$formulation == form, ]; x <- ic[ic$target_storm == s & ic$formulation == form, ]; m <- match(x$REGISTRY_ID, ce$cert$REGISTRY_ID)
+      e <- er[er$target_storm == s, ]; me <- match(e$REGISTRY_ID, ce$cert$REGISTRY_ID)
+      out <- rbind(out, data.frame(target_storm = s, formulation = form, guaranteed50 = ce$audit$guaranteed50, research_guaranteed50 = as.integer(r$guaranteed50), dependent50 = ce$audit$dependent50,
+        research_dependent50 = as.integer(r$dependent50), guaranteed500 = ce$audit$guaranteed500, research_guaranteed500 = as.integer(r$guaranteed500), dependent500 = ce$audit$dependent500,
+        research_dependent500 = as.integer(r$dependent500), scale = ce$audit$integer_scale, research_scale = as.numeric(r$integer_scale), bound_rows = nrow(x), cert_rows_missing = sum(is.na(m)),
+        bound_differences = sum(ce$cert$lower_rank[m] != as.integer(x$lower_rank) | ce$cert$upper_rank[m] != as.integer(x$upper_rank), na.rm = TRUE),
+        exact_rank_r_differences = if (form == "consequence") sum(ce$cert$lower_rank[me] != as.integer(e$exact_best) | ce$cert$upper_rank[me] != as.integer(e$exact_worst)) else NA,
+        nominal_rank_differences = sum(ce$cert$nominal_rank[m] != as.integer(x$nominal_rank)), seconds = ce$audit$seconds))
+    } }
+  record(out, "certification_12storm_regression")
+  for (v in c("guaranteed50", "dependent50", "guaranteed500", "dependent500", "scale")) expect_equal(out[[v]], out[[paste0("research_", v)]], label = v)
+  expect_equal(sum(out$bound_differences), 0); expect_equal(sum(out$cert_rows_missing), 0); expect_equal(sum(out$exact_rank_r_differences, na.rm = TRUE), 0)
+})

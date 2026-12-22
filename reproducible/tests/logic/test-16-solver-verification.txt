@@ -1,0 +1,15 @@
+test_that("integer programming, witness replay and guarantee checks agree with the certification on random instances", {
+  skip_if_not_installed("lpSolve"); res <- NULL
+  for (seed in 1:6) { s <- synth(200 + seed, nf = 14, ni = 7); if (!length(s$G)) next
+    ce <- hg_certify_storm(s$p, s$G, "original", ks = c(4, 8), extra = seq_len(nrow(s$p)))
+    i <- seq_len(nrow(s$p)); lp_lo <- vapply(i, function(x) hg_ilp_bounds(ce, s$G, x), 0); lp_hi <- vapply(i, function(x) hg_ilp_bounds(ce, s$G, x, worst = TRUE), 0)
+    rb <- hg_replay_bounds(ce, s$G, i)
+    res <- rbind(res, data.frame(seed = seed, facilities = length(i), ilp_agree = sum(lp_lo == ce$cert$lower_rank & lp_hi == ce$cert$upper_rank), replay_agree = sum(rb$agree))) }
+  expect_equal(res$ilp_agree, res$facilities); expect_equal(res$replay_agree, res$facilities); record(res, "solver_agreement_random")
+  ce <- hg_certify_storm(s$p, s$G, "original", ks = 4); la <- hg_lemma_audit(ce$audit, hg_turnover(ce, 4)$result, ks = 4); expect_true(all(la$all_hold))
+})
+
+test_that("brute-force enumeration confirms the component states", {
+  s <- synth(9, nf = 12, ni = 6); expect_true(all(vapply(s$G, function(x) hg_states_agree(x, x$rows), NA) %in% TRUE))
+  bad <- s$G[[1]]; bad$S <- bad$S[-1, , drop = FALSE]; expect_false(isTRUE(hg_states_agree(bad, bad$rows)) && nrow(s$G[[1]]$S) > 1)
+})

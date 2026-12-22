@@ -1,0 +1,29 @@
+brute_turnover <- function(s, k) { b <- brute(s); tops <- apply(b, 1, function(r) paste(which(r <= k), collapse = ",")); u <- unique(strsplit(tops, ","))
+  max(outer(seq_along(u), seq_along(u), Vectorize(function(i, j) length(setdiff(u[[i]], u[[j]]))))) }
+
+test_that("the exact maximum turnover equals the brute-force maximum and its witness replays", {
+  res <- NULL
+  for (seed in 1:10) for (k in c(3, 5)) { s <- synth(100 + seed, nf = 12, ni = 7); if (!length(s$G)) next
+    ce <- hg_certify_storm(s$p, s$G, "original", ks = k); tu <- hg_turnover(ce, k); rp <- hg_replay_turnover(tu, s$G)
+    res <- rbind(res, data.frame(seed = seed, k = k, dp = tu$result$exact_maximum, brute = brute_turnover(s, k), bound = tu$result$certified_upper_bound, replay = rp$agree)) }
+  expect_equal(res$dp, res$brute); expect_true(all(res$replay)); expect_true(all(res$dp <= res$bound)); record(res, "turnover_bruteforce")
+})
+
+test_that("Monte Carlo never exceeds the exact maximum turnover", {
+  s <- synth(42, nf = 20, ni = 8); ce <- hg_certify_storm(s$p, s$G, "original", ks = 5); tu <- hg_turnover(ce, 5); mc <- hg_monte_carlo(ce, s$G, 5, 400)
+  expect_lte(mc$summary$maximum_sampled, tu$result$exact_maximum); expect_equal(mc$summary$pairs, 200)
+})
+
+test_that("Harvey's exact maximum turnover reproduces the research result and its witness replays", {
+  env <- rd(rf("processed__environment__environment_all_storms.csv")); so <- rd(rf("processed__historical_evidence__history_scoring_options.csv"))
+  so$contributes <- hg_lgl(so$contributes); so$D <- as.integer(ifelse(so$D %in% c("", "NA"), NA, so$D)); so$options_k <- as.integer(stats::ave(seq_len(nrow(so)), so$target_storm, so$incident_id, FUN = length))
+  g <- hg_assignment_graph(so); G <- hg_storm_states(g, "AL092017"); b <- hg_history_bounds(so, "original"); ta <- rd(rf("processed__historical_evidence__final_turnover_probability.csv")); mr <- rd(rf("processed__historical_evidence__final_integer_turnover_audit.csv")); out <- NULL
+  for (form in c("consequence", "release")) { p <- hg_priority(hg_environment_score(env[env$storm_id == "AL092017", ], form), b); ce <- hg_certify_storm(p, G, "original", 50)
+    tu <- hg_turnover(ce, 50); rp <- hg_replay_turnover(tu, G); mc <- hg_monte_carlo(ce, G, 50, 5000); r <- ta[ta$formulation == form, ]
+    out <- rbind(out, cbind(tu$result, replay_agree = rp$agree, research_exact = as.integer(r$exact_maximum_turnover), research_bound = as.integer(r$certified_upper_bound),
+      research_guaranteed = as.integer(r$guaranteed50), research_feasible = as.integer(r$feasible_cutoffs), research_mc_maximum = as.integer(c(mr$maximum_sampled[mr$storm == "AL092017" & mr$formulation == form], NA)[1]), mc$summary[c("scenarios", "median_sampled", "p95_sampled", "maximum_sampled", "apparent_stable")])) }
+  record(out, "turnover_harvey_regression")
+  expect_equal(out$exact_maximum, out$research_exact); expect_equal(out$certified_upper_bound, out$research_bound)
+  expect_equal(out$guaranteed, out$research_guaranteed); expect_equal(out$feasible_thresholds, out$research_feasible)
+  expect_true(all(out$replay_agree)); expect_true(all(out$maximum_sampled <= out$exact_maximum))
+})

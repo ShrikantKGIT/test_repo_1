@@ -19,3 +19,22 @@ pkg <- function(...) fx("p3a", "blocker", "resolution", "out", ...)
 invisible(hg_proj_network(identical(Sys.getenv("HG_PROJ_NETWORK"), "1")))   # off unless a run asks for the PROJ grid service
 PG <- Sys.getenv("HG_PROJ_GRIDS"); PGM <- Sys.getenv("HG_PROJ_GRIDS_MANIFEST", file.path(Sys.getenv("HG_ROOT"), hg_config("tx_12_storms")$universal$runtime$proj$grids_manifest))
 if (nzchar(PG)) hg_proj_grids(PG, rd(PGM))   # pinned before any transformation, because GDAL keeps the first transformation it builds
+
+# Random certification instances and their brute-force ranks (integer scores on a common scale), shared by tests 13, 14 and 16
+synth <- function(seed, nf = 10, ni = 6, wt = "original", sq = FALSE) {
+  set.seed(seed); id <- sprintf("F%02d", sample(nf))
+  env <- data.frame(REGISTRY_ID = id, storm_id = "T", vmax_sust = sample(1:3, nf, TRUE), total_rain_mm = sample(1:3, nf, TRUE), population_1km = sample(0:2, nf, TRUE),
+                    tri_reporter_matched = runif(nf) < 0.3, rain_complete = TRUE, min_km = runif(nf, 0, 100))
+  D <- if (sq) sample(c(1, 4, 9), nf, TRUE) else sample(1:4, nf, TRUE)
+  co <- do.call(rbind, lapply(seq_len(ni), function(i) { f <- sample(id, sample(1:3, 1)); x <- runif(1) < 0.4
+    data.frame(target_storm = "T", incident_id = sprintf("i%02d", i), REGISTRY_ID = c(f, if (x) "ZZ"), storm_id = "S", contributes = c(rep(TRUE, length(f)), if (x) FALSE), D = c(D[match(f, id)], if (x) NA)) }))
+  co$options_k <- as.integer(stats::ave(seq_len(nrow(co)), co$incident_id, FUN = length))
+  p <- hg_priority(hg_environment_score(env), hg_history_bounds(co, wt)); g <- hg_assignment_graph(co); G <- if (nrow(g)) hg_storm_states(g, "T") else list()
+  list(p = p, co = co, g = g, G = G, wt = wt)
+}
+brute <- function(s) {   # every joint assignment ranked with integer scores on a common scale computed here, independent of the certification code
+  g <- s$g; p <- s$p[order(s$p$REGISTRY_ID, method = "radix"), ]; rows <- split(seq_len(nrow(g)), g$incident_id); grid <- as.matrix(expand.grid(rows, KEEP.OUT.ATTRS = FALSE))
+  D <- ifelse(is.na(p$D_history), 1, p$D_history); wd <- switch(s$wt, original = 1 + D, unweighted = 1 + 0 * D, inverse_exposure = D, inverse_square_root = sqrt(D))
+  gcd <- function(a, b) if (b == 0) a else gcd(b, a %% b); sc <- Reduce(function(a, b) a * b / gcd(a, b), unique(c(p$E_den[1], wd))); E <- p$E_num * sc / p$E_den
+  t(apply(grid, 1, function(r) { S <- E + tabulate(match(g$REGISTRY_ID[r], p$REGISTRY_ID), nrow(p)) * sc / wd; o <- order(-S, seq_along(S)); x <- integer(length(S)); x[o] <- seq_along(S); x }))
+}

@@ -1,0 +1,17 @@
+test_that("the leakage audit flags evidence on or after the cutoff and late registrations", {
+  per <- data.frame(storm_id = c("A", "B"), storm_start = as.Date(c("2020-01-01", "2021-01-01")), storm_end = as.Date(c("2020-01-05", "2021-01-05")))
+  co <- data.frame(target_storm = "B", incident_id = c("x", "y", "z"), storm_id = c("A", "A", "B"), incident_date = as.Date(c("2020-02-01", "2021-01-01", "2020-03-01")), storm_end = as.Date(c("2020-01-05", "2020-01-05", "2021-01-05")))
+  env <- data.frame(storm_id = "B", registry_date = as.Date(c("2019-01-01", "2021-02-01")))
+  a <- hg_leakage_audit(co, per, env); expect_equal(a$incident_on_or_after_cutoff, 1); expect_equal(a$target_storm_option, 1); expect_equal(a$storm_end_on_or_after_cutoff, 1); expect_equal(a$registered_after_start, 1); expect_false(a$clean)
+  expect_true(hg_leakage_audit(co[1, ], per)$clean)
+})
+
+test_that("inspection policies, recall, paired tests and the cluster bootstrap compute as specified", {
+  cert <- data.frame(target_storm = "T", formulation = "consequence", REGISTRY_ID = sprintf("F%d", 1:6), nominal_rank = 1:6, environmental_rank = c(2, 1, 4, 3, 6, 5), lower_rank = c(1, 1, 2, 3, 5, 5), upper_rank = c(1, 3, 4, 4, 6, 6))
+  expect_equal(hg_policy(cert, 2, "environmental"), c("F2", "F1")); expect_equal(hg_policy(cert, 3, "certified_first"), c("F1", "F2", "F3"))
+  ps <- hg_policy_summary(cert, c(2, 4)); expect_equal(ps$guaranteed, c(1, 4)); expect_equal(ps$assignment_dependent, c(2, 0))
+  rk <- data.frame(target_storm = "T", REGISTRY_ID = cert$REGISTRY_ID, a = 1:6, b = 6:1); pos <- data.frame(target_storm = "T", REGISTRY_ID = c("F1", "F2", "F9"))
+  r <- hg_recall(rk, pos, c("a", "b"), 2); expect_equal(r$hits, c(2, 0)); expect_equal(r$positives_in_population, c(2, 2)); expect_true(all(r$metric_state == "quarantined"))
+  expect_equal(hg_paired_tests(c(TRUE, TRUE, FALSE), c(FALSE, TRUE, FALSE))$a_only, 1)
+  b <- hg_cluster_bootstrap(data.frame(v = c(1, 1, 0, 0)), c("s1", "s1", "s2", "s2"), function(d) mean(d$v), B = 200); expect_equal(b$estimate, 0.5); expect_true(b$lower <= 0.5 && b$upper >= 0.5)
+})
