@@ -132,7 +132,7 @@ hg_run <- function(profile = "tx_independent_2004_2024", targets = NULL, publish
   script <- file.path(paths$root, "_targets.R"); t0 <- Sys.time()
   stages <- if (is.null(targets)) s$stages else list(selected = targets)
   for (n in names(stages)) { t1 <- Sys.time()
-    r <- tryCatch({ targets::tar_make(names = tidyselect::any_of(stages[[n]]), script = script, store = paths$store, callr_function = NULL, envir = globalenv(), reporter = "summary"); "ok" }, error = function(e) conditionMessage(e))
+    r <- tryCatch({ targets::tar_make(names = tidyselect::any_of(stages[[n]]), script = script, store = paths$store, callr_function = NULL, envir = globalenv(), reporter = if (utils::packageVersion("targets") >= "1.10.1.9010") "timestamp" else "summary"); "ok" }, error = function(e) conditionMessage(e))
     if (resume && drive) tryCatch(hg_store_save(s, paths, profile), error = function(e) hg_log(paths, "Store upload failed: ", conditionMessage(e)))
     hg_log(paths, "Stage ", n, ": ", r, " (", round(as.numeric(difftime(Sys.time(), t1, units = "mins")), 1), " min)"); if (r != "ok") stop("Stage ", n, " failed: ", r) }
   meta <- targets::tar_meta(store = paths$store, fields = c("name", "type", "parent", "seconds", "bytes", "error"), complete_only = FALSE)

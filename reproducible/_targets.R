@@ -96,7 +96,7 @@ tceq_targets <- if (tx) list(
 full_targets <- list(
   tar_target(NR, { config_file; hg_config("nrc_national_2004_2025")$profile }),
   tar_target(frs_file, file.path(snap, "SRC16_national_single.zip"), format = "file"),
-  tar_target(nrc_files, file.path(snap, "nrc", sprintf("CY%02d.xlsx", seq(NR$years[1], NR$years[2]) %% 100)), format = "file"),
+  tar_target(nrc_files, file.path(snap, "nrc", sprintf("CY%02d.xlsx", nrc_year_values %% 100)), pattern = map(nrc_year_values), format = "file"),   # one file branch per NRC year
   tar_target(cohort, { x <- hg_independent_cohort(hurdat, states, P$profile$cohort, P$profile$cohort$borderline_km); stopifnot(is.null(P$profile$cohort$expected$storms) || nrow(x) == P$profile$cohort$expected$storms); x }),
   tar_target(cohort_inputs, hg_cohort_inputs(cohort, unlist(P$profile$historical$census_vintages), P$profile$historical$tri_cutover)),
   tar_target(catalog, hg_storm_catalog(hurdat, states, unlist(P$profile$scoring$catalog_years))),
