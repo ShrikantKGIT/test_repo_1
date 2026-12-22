@@ -215,7 +215,7 @@ hg_assemble <- function(profiles, s = hg_run_settings(), paths = hg_run_paths(),
     utils::write.csv(dc, file.path(d, "tables", paste0(lab, "_delta_check.csv")), row.names = FALSE)
     tp <- utils::read.csv(file.path(d, "test_pipeline.csv")); k <- grepl("corrected records", tp$check); tp$passed[k] <- all(dc$passed); tp$detail[k] <- if (all(dc$passed)) "recomputed from the saved store" else paste(dc$check[!dc$passed], collapse = "; ")
     utils::write.csv(tp, file.path(d, "test_pipeline.csv"), row.names = FALSE); tests[[p]] <- cbind(state = cfg$profile$state_abbr, run = r$run_id, commit = substr(r$manifest$commit, 1, 7), tp)
-    h <- utils::read.csv(file.path(d, "tables", paste0(lab, "_headline_findings.csv"))); rows[[p]] <- cbind(state = cfg$profile$state_abbr, h)
+    h <- utils::read.csv(file.path(d, "tables", paste0(lab, "_headline_findings.csv"))); rows[[p]] <- cbind(state = cfg$profile$state_abbr, h[h$cohort == lab, ])   # the 12-storm regression rows stay in the state tables
     co <- g("cohort"); lim <- file.path(d, "tables", paste0(lab, "_limitations.csv")); lm <- if (file.exists(lim)) utils::read.csv(lim) else data.frame(target_storm = character(), message = character())
     ce <- g("cert")$certification; ce <- ce[ce$weighting == cfg$profile$scoring$certification$primary & ce$beta == 1, ]
     coh[[p]] <- data.frame(state = cfg$profile$state_abbr, run = r$run_id, storms = nrow(co), storm_days = sum(co$days), first = min(as.character(co$start_date)), last = max(as.character(co$end_date)),
