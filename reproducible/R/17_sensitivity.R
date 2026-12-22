@@ -58,7 +58,7 @@ hg_certification_study <- function(env, contributions, cfg, periods = NULL, posi
   one <- function(s) { out <- list(); fac <- list(); t0 <- Sys.time()
     add <- function(n, x) if (!is.null(x) && nrow(x)) out[[n]] <<- rbind(out[[n]], x[setdiff(names(x), "pos")])
     lim <- function(s, f, w, b, e) add("limitations", data.frame(target_storm = s, formulation = f, weighting = w, beta = b, message = conditionMessage(e)))
-    G <- if (any(g_all$target_storm == s)) tryCatch(hg_storm_states(g_all, s, cfg$max_component_rows %||% 250000), error = function(e) e) else list()
+    G <- if (any(g_all$target_storm == s)) tryCatch(hg_storm_states(g_all, s, cfg$max_component_rows %||% 2e7), error = function(e) e) else list()
     if (inherits(G, "error")) { for (f in names(sc)) for (w in names(B)) lim(s, f, w, 1, G); log("Not certified ", s, ": ", conditionMessage(G)); return(out) }   # recorded, not certified
     add("solver_states", data.frame(target_storm = s, components = length(G), brute_checked = sum(!is.na(ok <- vapply(G, function(x) hg_states_agree(x, x$rows), NA))), brute_failed = sum(ok %in% FALSE)))
     for (f in names(sc)) { E <- sc[[f]][sc[[f]]$target_storm == s, ]
@@ -115,7 +115,7 @@ hg_certification_supplement <- function(env, contributions, cfg, D, outcomes = N
   sc <- list(consequence = hg_environment_score(env, "consequence", cfg$ready), release = hg_environment_score(env, "release", cfg$ready))
   one <- function(s) { out <- list(); fac <- list(); t0 <- Sys.time()
     add <- function(n, x) if (!is.null(x) && nrow(x)) out[[n]] <<- rbind(out[[n]], x)
-    G <- if (any(g_all$target_storm == s)) tryCatch(hg_storm_states(g_all, s, cfg$max_component_rows %||% 250000), error = function(e) e) else list()
+    G <- if (any(g_all$target_storm == s)) tryCatch(hg_storm_states(g_all, s, cfg$max_component_rows %||% 2e7), error = function(e) e) else list()
     if (inherits(G, "error")) { add("limitations", data.frame(target_storm = s, formulation = names(sc), weighting = w, beta = 1, message = conditionMessage(G))); return(out) }
     ninc <- length(unique(co$incident_id[co$target_storm == s & co$contributes]))
     for (f in names(sc)) { p <- hg_priority(sc[[f]][sc[[f]]$target_storm == s, ], B); r <- tryCatch(hg_certify_storm(p, G, w, ks), error = function(e) e)
@@ -183,7 +183,8 @@ hg_study_headlines <- function(t, cohort, k = 50) {
 }
 
 # Tables of several storm results bound by name (one storm per element), as returned by the study drivers or by pipeline branches
-hg_combine <- function(res) lapply(stats::setNames(nm = unique(unlist(lapply(res, names)))), function(n) do.call(rbind, lapply(res, `[[`, n)))
+hg_combine <- function(res) lapply(stats::setNames(nm = unique(unlist(lapply(res, names)))), function(n) { x <- Filter(Negate(is.null), lapply(res, `[[`, n))
+  v <- unique(unlist(lapply(x, names))); do.call(rbind, lapply(x, function(d) { for (m in setdiff(v, names(d))) d[[m]] <- rep(NA, nrow(d)); d[v] })) })   # tables missing a column in some storms (e.g. no turnover) get NA
 
 # Cohort-level parts of the certification study: guarantee lemmas, temporal leakage and quarantined outcome statistics
 hg_study_outcomes <- function(out, cfg, contributions = NULL, env = NULL, periods = NULL, positives = NULL) {

@@ -37,7 +37,7 @@ hg_turnover_dp <- function(pr, wa, wb, path = FALSE) {
   K <- pr$Kp; ca <- sum(wa$fw); cb <- sum(wb$fw); if (ca > K || cb > K) return(list(overlap = Inf))
   D <- matrix(Inf, K + 1, K + 1); D[ca + 1, cb + 1] <- sum(wa$fw & wb$fw); P <- if (path) array(list(), c(K + 1, K + 1)) else NULL; if (path) P[[ca + 1, cb + 1]] <- integer(0)
   for (j in seq_along(pr$rel)) {
-    A <- wa$cw[[j]]; B <- wb$cw[[j]]; x <- rowSums(A); y <- rowSums(B); if (nrow(A) * nrow(B) > 4e6) stop("State pairs of one component exceed 4e6")
+    A <- wa$cw[[j]]; B <- wb$cw[[j]]; x <- rowSums(A); y <- rowSums(B); if (as.numeric(nrow(A)) * nrow(B) > 4e6) stop(sprintf("State pairs of one component exceed 4e6 (%d x %d states)", nrow(A), nrow(B)))
     nx <- length(x); ny <- length(y); xx <- rep(x, times = ny); yy <- rep(y, each = nx); o <- as.vector(A %*% t(B)); kp <- which(xx <= K & yy <= K)
     kp <- kp[order(xx[kp] * (K + 1) + yy[kp], o[kp])]; kp <- kp[!duplicated(xx[kp] * (K + 1) + yy[kp])]
     z <- list(a = (kp - 1) %% nx + 1, b = (kp - 1) %/% nx + 1, x = xx[kp], y = yy[kp], o = o[kp])

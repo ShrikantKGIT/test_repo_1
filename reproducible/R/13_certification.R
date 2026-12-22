@@ -19,16 +19,19 @@ hg_assignment_graph <- function(contributions, null_option = FALSE) {
 }
 
 # Attainable states of one component: distinct facility count vectors over all assignments (one option per incident), with one witness assignment per state
-hg_component_states <- function(a, max_rows = 250000) {
+# rows with equal count vectors are found through an exact integer key (counts in base incidents + 1) when it stays below 2^53; the caps bound memory
+hg_component_states <- function(a, max_rows = 2e7, max_cells = 2e8) {
   ids <- unique(stats::na.omit(a$REGISTRY_ID)); ids <- ids[order(ids, method = "radix")]
   g <- split(seq_len(nrow(a)), a$incident_id); f <- match(a$REGISTRY_ID, ids)
   S <- matrix(0L, 1, length(ids)); W <- matrix(0L, 1, 0)
   for (j in g) {
-    n <- nrow(S); if (n * length(j) > max_rows) stop(sprintf("Component state expansion exceeds %s rows (component of %d incidents, %d facilities, %d options; up to 10^%.1f assignments)",
-                                                             format(max_rows, scientific = FALSE), length(g), length(ids), nrow(a), sum(log10(lengths(g)))))
+    n <- nrow(S); if (n * length(j) > max_rows || n * length(j) * max(1, length(ids)) > max_cells)
+      stop(sprintf("Component state expansion exceeds %s rows (component of %d incidents, %d facilities, %d options; up to 10^%.1f assignments)",
+                   format(min(max_rows, max_cells %/% max(1, length(ids))), scientific = FALSE), length(g), length(ids), nrow(a), sum(log10(lengths(g)))))
     B <- S[rep(seq_len(n), times = length(j)), , drop = FALSE]; V <- cbind(W[rep(seq_len(n), times = length(j)), , drop = FALSE], rep(j, each = n))
     k <- rep(f[j], each = n); h <- which(!is.na(k)); B[cbind(h, k[h])] <- B[cbind(h, k[h])] + 1L
-    keep <- !duplicated(B); S <- B[keep, , drop = FALSE]; W <- V[keep, , drop = FALSE]
+    keep <- if (length(ids) && (length(g) + 1)^length(ids) < 2^53) !duplicated(as.vector(B %*% (length(g) + 1)^(seq_along(ids) - 1))) else !duplicated(B)
+    S <- B[keep, , drop = FALSE]; W <- V[keep, , drop = FALSE]
   }
   colnames(S) <- ids; colnames(W) <- names(g)
   list(ids = ids, S = S, W = W, rows = a)
@@ -129,7 +132,7 @@ hg_certify_storm <- function(p, G, weighting = "original", ks = c(50, 500), beta
 hg_certify <- function(lower, upper, k) ifelse(upper <= k, "guaranteed", ifelse(lower > k, "guaranteed_outside", "assignment_dependent"))
 
 # States of every component of one target storm
-hg_storm_states <- function(graph, storm, max_rows = 250000) lapply(split(graph[graph$target_storm == storm, ], graph$component[graph$target_storm == storm]), hg_component_states, max_rows = max_rows)
+hg_storm_states <- function(graph, storm, max_rows = 2e7) lapply(split(graph[graph$target_storm == storm, ], graph$component[graph$target_storm == storm]), hg_component_states, max_rows = max_rows)
 
 # Nominal attainability (exact): the nominal shares are an admissible assignment only when every component's nominal count vector is one of its states;
 # otherwise the nominal score is a fractional average of assignments and its rank need not lie within the certified bounds
