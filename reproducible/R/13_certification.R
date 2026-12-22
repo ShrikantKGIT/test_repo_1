@@ -8,7 +8,7 @@ hg_assignment_graph <- function(contributions, null_option = FALSE) {
   g <- data.frame(target_storm = x$target_storm, incident_id = x$incident_id, REGISTRY_ID = ifelse(x$contributes, x$REGISTRY_ID, NA_character_), D = ifelse(x$contributes, x$D, NA), stringsAsFactors = FALSE)
   g <- g[!duplicated(g[c("target_storm", "incident_id", "REGISTRY_ID")]), ]   # options to the same facility, or to no facility, are one choice
   if (null_option) g <- rbind(g, unique(transform(g[c("target_storm", "incident_id")], REGISTRY_ID = NA_character_, D = NA)))   # missing-candidate scenario: an incident may match no listed facility
-  g$component <- NA_integer_
+  g$component <- rep(NA_integer_, nrow(g))
   for (s in unique(g$target_storm)) {
     k <- which(g$target_storm == s); inc <- g$incident_id[k]; f <- g$REGISTRY_ID[k]
     par <- seq_along(unique(inc)); names(par) <- unique(inc); root <- function(v) { while (par[v] != v) v <- par[v]; v }

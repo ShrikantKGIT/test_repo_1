@@ -1,0 +1,20 @@
+test_that("tables, figures and the report manifest are written without facility-level columns", {
+  Sys.setenv(HG_REPORTS = file.path(tempdir(), "hg_reports_test")); on.exit(Sys.unsetenv("HG_REPORTS"))
+  p <- hg_table("t1", data.frame(a = 1:2, b = c("x", "y"))); expect_true(file.exists(p)); expect_false(any(grepl("\r", readLines(p))))
+  expect_error(hg_table("t2", data.frame(REGISTRY_ID = "1")), "do not belong")
+  f <- hg_figure("f1", function() plot(1:3)); expect_gt(file.size(f), 1000); m <- hg_report_manifest(c(p, f)); expect_equal(nrow(m), 2); expect_equal(nchar(m$sha256), c(64, 64))
+})
+
+test_that("the Phase 5 tables give the methodology, solver, figure, claims and limitations outputs", {
+  Sys.setenv(HG_REPORTS = file.path(tempdir(), "hg_reports_test2")); on.exit(Sys.unsetenv("HG_REPORTS")); root <- Sys.getenv("HG_ROOT"); tb <- file.path(root, "tables", "phase5")
+  rd <- function(f) utils::read.csv(file.path(tb, f)); P <- hg_config("tx_independent_2004_2024")
+  mt <- hg_tab_methods(P); expect_true(all(c("Exact rank bounds", "Missing-candidate budgets", "Outcome evidence") %in% mt$component)); expect_true(any(grepl("SB44", mt$definition)))
+  st <- list(lemmas = rd("cohort32_lemmas.csv"), solver_ilp = rd("cohort32_solver_ilp.csv"), solver_replay = rd("cohort32_solver_replay.csv"), solver_states = rd("cohort32_solver_states.csv"), turnover = rd("cohort32_turnover.csv"))
+  sv <- hg_tab_solver(st); expect_equal(sv$passed[sv$check == "lemmas"], 64); expect_equal(sv$passed[sv$check == "integer_program"], sv$total[sv$check == "integer_program"])
+  for (x in list(hg_fig_certification(rd("cohort32_certification.csv")), hg_fig_turnover(rd("cohort32_turnover.csv")), hg_fig_sensitivity(rd("cohort32_certification.csv")))) expect_gt(file.size(hg_figure("f", x)), 1000)
+  h <- rd("headline_findings.csv"); cr <- hg_claims_register(h, P); expect_equal(nrow(cr), nrow(h)); expect_false(anyNA(cr$generating_function)); expect_true(all(cr$evidence_state[grepl("H18", cr$claim)] == "quarantined outcome evidence"))
+  l <- readLines(hg_limitations_report(root)); expect_true(any(grepl("SB44", l))); expect_true(any(grepl("SB36", l))); expect_false(any(grepl("\\| SB39 ", l)))
+  q <- readLines(hg_qa_report(list(verification = list(p5 = rd("../../manifests/phase5_verification.csv")), blockers = utils::read.csv(file.path(root, "manifests", "scientific_blocker_status.csv")), claims = utils::read.csv(file.path(root, "manifests", "supportable_claims.csv")))))
+  expect_true(any(grepl("PASS", q)))
+  b <- hg_bibliography_report(root, c("yaml", "digest")); expect_true(all(c("R-base", "R-yaml", "R-digest") %in% b$key)); expect_true(any(b$kind == "data source"))
+})

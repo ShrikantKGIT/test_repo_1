@@ -89,15 +89,7 @@ hg_certification_study <- function(env, contributions, cfg, periods = NULL, posi
   storms <- sort(unique(sc$consequence$target_storm)); cores <- min(cfg$cores %||% 1L, length(storms))
   res <- if (cores > 1) parallel::mclapply(storms, one, mc.cores = cores, mc.preschedule = FALSE) else lapply(storms, one)
   bad <- vapply(res, inherits, NA, "try-error"); if (any(bad)) stop("Certification failed for ", paste(storms[bad], collapse = ", "), ": ", as.character(res[[which(bad)[1]]]))
-  out <- lapply(stats::setNames(nm = unique(unlist(lapply(res, names)))), function(n) do.call(rbind, lapply(res, `[[`, n)))
-  out$lemmas <- hg_lemma_audit(out$certification[out$certification$weighting == pw & out$certification$beta == 1, ], out$turnover, ks)
-  if (!is.null(periods)) out$leakage <- tryCatch(hg_leakage_audit(co[co$contributes, ], periods, env), error = function(e) data.frame(target_storm = NA, message = conditionMessage(e)))
-  if (!is.null(positives)) { ct <- out$facility[out$facility$formulation == "consequence", ]; m <- c("nominal_rank", "environmental_rank", "lower_rank", "upper_rank")
-    pos <- positives[positives$target_storm %in% ct$target_storm, ]; out$recall <- hg_recall(ct, pos, m, ks)
-    hit <- ct[paste(ct$target_storm, ct$REGISTRY_ID) %in% paste(pos$target_storm, pos$REGISTRY_ID), ]
-    if (nrow(hit)) { out$paired <- do.call(rbind, lapply(ks, function(k) cbind(k = k, comparison = "nominal_vs_environmental", hg_paired_tests(hit$nominal_rank <= k, hit$environmental_rank <= k), metric_state = "quarantined")))
-      out$bootstrap <- do.call(rbind, lapply(ks, function(k) cbind(k = k, method = "nominal_rank", hg_cluster_bootstrap(hit, hit$target_storm, function(d) mean(d$nominal_rank <= k), cfg$bootstrap, cfg$seed), metric_state = "quarantined"))) } }
-  out
+  hg_study_outcomes(hg_combine(res), cfg, co, env, periods, positives)
 }
 
 # Missing-candidate budgets (research cell 308): conservative bounds when up to m true incidents are absent from the candidate sets, each able to add one weighted
@@ -144,18 +136,7 @@ hg_certification_supplement <- function(env, contributions, cfg, D, outcomes = N
   storms <- sort(unique(sc$consequence$target_storm)); cores <- min(cfg$cores %||% 1L, length(storms))
   res <- if (cores > 1) parallel::mclapply(storms, one, mc.cores = cores, mc.preschedule = FALSE) else lapply(storms, one)
   bad <- vapply(res, inherits, NA, "try-error"); if (any(bad)) stop("Supplement failed for ", paste(storms[bad], collapse = ", "), ": ", as.character(res[[which(bad)[1]]]))
-  out <- lapply(stats::setNames(nm = unique(unlist(lapply(res, names)))), function(n) do.call(rbind, lapply(res, `[[`, n)))
-  if (!is.null(outcomes)) { pos <- unique(outcomes$facility_linked[c("target_storm", "REGISTRY_ID", "overlap_state")]); ct <- out$facility
-    out$outcome_evidence <- hg_outcome_evidence(ct, pos, ks); hit <- ct[paste(ct$target_storm, ct$REGISTRY_ID) %in% paste(pos$target_storm, pos$REGISTRY_ID), ]
-    out$leave_one_storm_out <- do.call(rbind, lapply(split(hit, hit$formulation), function(h) cbind(formulation = h$formulation[1], hg_leave_one_storm_out(h, ks))))
-    sc1 <- ct[ct$formulation == "consequence", ]; nh <- function(x) x[x$target_storm != "AL092017", ]
-    out$recurrence <- rbind(hg_recurrence(sc1, "all screened facility-storm rows"), do.call(rbind, lapply(names(outcomes), function(n) { y <- unique(outcomes[[n]][c("target_storm", "REGISTRY_ID")])
-      rbind(hg_recurrence(y, paste(n, "positives")), hg_recurrence(nh(y), paste(n, "positives outside AL092017"))) })))
-    z <- table(table(unique(pos[c("target_storm", "REGISTRY_ID")])$REGISTRY_ID)); out$recurrence_frequency <- data.frame(storms = as.integer(names(z)), facilities = as.integer(z))
-    h1 <- hit[hit$formulation == "consequence", ]
-    if (nrow(h1)) out$bootstrap_facility <- do.call(rbind, lapply(ks, function(k) cbind(k = k, method = c("nominal_rank", "environmental_rank"), cluster = "facility", rbind(
-      hg_cluster_bootstrap(h1, h1$REGISTRY_ID, function(d) mean(d$nominal_rank <= k), cfg$bootstrap, cfg$seed), hg_cluster_bootstrap(h1, h1$REGISTRY_ID, function(d) mean(d$environmental_rank <= k), cfg$bootstrap, cfg$seed)), metric_state = "quarantined"))) }
-  out$facility <- NULL; out
+  hg_supplement_outcomes(hg_combine(res), cfg, outcomes)
 }
 
 # Headline findings of one cohort recomputed from its study tables, each with numerator, denominator, unit and aggregation so that a reader can check it
@@ -191,4 +172,36 @@ hg_study_headlines <- function(t, cohort, k = 50) {
   if (!is.null(t$solver_states)) row("H23", "components enumerated without disagreement", "both", sum(t$solver_states$brute_checked) - sum(t$solver_states$brute_failed), sum(t$solver_states$components), "components", "sum over storms", "solver_states")
   if (!is.null(t$leave_one_out)) row("H24", "single-incident removals that change the nominal top k", "consequence", sum(t$leave_one_out$incidents_changing_topk), sum(t$leave_one_out$incidents), "incident removals", "sum over storms", "leave_one_out")
   h
+}
+
+# Tables of several storm results bound by name (one storm per element), as returned by the study drivers or by pipeline branches
+hg_combine <- function(res) lapply(stats::setNames(nm = unique(unlist(lapply(res, names)))), function(n) do.call(rbind, lapply(res, `[[`, n)))
+
+# Cohort-level parts of the certification study: guarantee lemmas, temporal leakage and quarantined outcome statistics
+hg_study_outcomes <- function(out, cfg, contributions = NULL, env = NULL, periods = NULL, positives = NULL) {
+  ks <- unlist(cfg$ks); pw <- cfg$primary; co <- contributions
+  out$lemmas <- hg_lemma_audit(out$certification[out$certification$weighting == pw & out$certification$beta == 1, ], out$turnover, ks)
+  if (!is.null(periods)) out$leakage <- tryCatch(hg_leakage_audit(co[co$contributes, ], periods, env), error = function(e) data.frame(target_storm = NA, message = conditionMessage(e)))
+  if (!is.null(positives)) { ct <- out$facility[out$facility$formulation == "consequence", ]; m <- c("nominal_rank", "environmental_rank", "lower_rank", "upper_rank")
+    pos <- positives[positives$target_storm %in% ct$target_storm, ]; out$recall <- hg_recall(ct, pos, m, ks)
+    hit <- ct[paste(ct$target_storm, ct$REGISTRY_ID) %in% paste(pos$target_storm, pos$REGISTRY_ID), ]
+    if (nrow(hit)) { out$paired <- do.call(rbind, lapply(ks, function(k) cbind(k = k, comparison = "nominal_vs_environmental", hg_paired_tests(hit$nominal_rank <= k, hit$environmental_rank <= k), metric_state = "quarantined")))
+      out$bootstrap <- do.call(rbind, lapply(ks, function(k) cbind(k = k, method = "nominal_rank", hg_cluster_bootstrap(hit, hit$target_storm, function(d) mean(d$nominal_rank <= k), cfg$bootstrap, cfg$seed), metric_state = "quarantined"))) } }
+  out
+}
+
+# Cohort-level parts of the supplement: outcome evidence by certification class, leave-one-storm-out, recurrence and facility-cluster bootstrap (quarantined)
+hg_supplement_outcomes <- function(out, cfg, outcomes = NULL) {
+  ks <- unlist(cfg$ks)
+  if (!is.null(outcomes)) { pos <- unique(outcomes$facility_linked[c("target_storm", "REGISTRY_ID", "overlap_state")]); ct <- out$facility
+    out$outcome_evidence <- hg_outcome_evidence(ct, pos, ks); hit <- ct[paste(ct$target_storm, ct$REGISTRY_ID) %in% paste(pos$target_storm, pos$REGISTRY_ID), ]
+    out$leave_one_storm_out <- do.call(rbind, lapply(split(hit, hit$formulation), function(h) cbind(formulation = h$formulation[1], hg_leave_one_storm_out(h, ks))))
+    sc1 <- ct[ct$formulation == "consequence", ]; nh <- function(x) x[x$target_storm != "AL092017", ]
+    out$recurrence <- rbind(hg_recurrence(sc1, "all screened facility-storm rows"), do.call(rbind, lapply(names(outcomes), function(n) { y <- unique(outcomes[[n]][c("target_storm", "REGISTRY_ID")])
+      rbind(hg_recurrence(y, paste(n, "positives")), hg_recurrence(nh(y), paste(n, "positives outside AL092017"))) })))
+    z <- table(table(unique(pos[c("target_storm", "REGISTRY_ID")])$REGISTRY_ID)); out$recurrence_frequency <- data.frame(storms = as.integer(names(z)), facilities = as.integer(z))
+    h1 <- hit[hit$formulation == "consequence", ]
+    if (nrow(h1)) out$bootstrap_facility <- do.call(rbind, lapply(ks, function(k) cbind(k = k, method = c("nominal_rank", "environmental_rank"), cluster = "facility", rbind(
+      hg_cluster_bootstrap(h1, h1$REGISTRY_ID, function(d) mean(d$nominal_rank <= k), cfg$bootstrap, cfg$seed), hg_cluster_bootstrap(h1, h1$REGISTRY_ID, function(d) mean(d$environmental_rank <= k), cfg$bootstrap, cfg$seed)), metric_state = "quarantined"))) }
+  out$facility <- NULL; out
 }

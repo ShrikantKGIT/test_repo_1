@@ -18,7 +18,7 @@ test_that("DMS conversion and coordinate corrections are explicit", {
 })
 test_that("schema contracts enforce keys and nullability", {
   s <- hg_schema("exposure_denominator")
-  ok <- data.frame(facility_id = c("1", "2"), target_storm = "AL092017", D = c("0", "3"))
+  ok <- data.frame(REGISTRY_ID = c("1", "2"), target_storm = "AL092017", D = c("0", "3"))   # key follows the 11_historical output (Phase 4)
   expect_equal(hg_conform(ok, s)$D, c(0L, 3L))
   expect_error(hg_conform(rbind(ok, ok[1, ]), s), "duplicate keys")
   expect_error(hg_conform(transform(ok, D = c(NA, "1")), s), "Non-nullable")

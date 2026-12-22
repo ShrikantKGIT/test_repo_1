@@ -326,3 +326,15 @@ Supplement (commit `43de404`, run `phase5b_20261222T025216Z`, notebook `HazardGr
 6. A nominal rank is a point summary of a fractional average of assignments; it carries no guarantee and may lie outside the certified bounds unless the nominal shares are attainable (SB42).
 7. Miss-budget bounds follow the research in double precision and report near ties (SB44); every other certification statement is exact.
 8. Paper headlines come from `tables/phase5/headline_findings.csv`, which records numerator, denominator, unit and aggregation; sums across storms of per-storm maxima are not reported.
+
+## 18. Phase 6 implementation record
+
+Scope: final assembly. New files: `R/18_reporting.R` (`hg_table`, `hg_figure`, `hg_report_manifest`, `hg_tab_cohort`, `hg_tab_sources`, `hg_tab_methods`, `hg_tab_solver`, `hg_fig_certification`, `hg_fig_turnover`, `hg_fig_sensitivity`, `hg_claims_register`, `hg_bibliography_report`, `hg_limitations_report`, `hg_qa_report`), `_targets.R` (56 targets, 6 dynamic), `run.R` (`hg_run`, input fetchers, resumable store, `renv.lock`, run manifest, publication), `tests/test_pipeline.R` (`hg_test_pipeline`), `HazardGraph_run.ipynb` and `PIPELINE.md`. Module changes: `17_sensitivity` exposes `hg_combine`, `hg_study_outcomes` and `hg_supplement_outcomes` so storm branches and cohort-level outcomes can be built separately; `13_certification` accepts an empty assignment graph. Test logic: `test-18-reporting.txt`; `test-01` and `test-02` updated for the Phase 5 verification manifest and the Phase 4 denominator key.
+
+Rules:
+
+1. The pipeline runs from provider snapshots and review packages listed in `tests/logic/fixtures*.csv`; previously computed research results enter only the 12-storm regression branch, as references.
+2. Storm-level work branches dynamically over the cohort (environment, certification, supplement), the 12 regression storms and the NRC years; cohort-level outcomes are computed once from the combined branches.
+3. `tar_make(callr_function = NULL, envir = globalenv())` so that module functions are tracked as dependencies; a changed function or input rebuilds only what depends on it.
+4. The store is saved to `HazardGraph_rebuild_runs/pipeline_store/` after each stage; a restarted session restores it and skips finished targets.
+5. Report tables refuse facility- or incident-level columns; outcome tables carry `metric_state = quarantined`; the methodology table marks guarantees as conditional and miss budgets as provisional (SB44).
