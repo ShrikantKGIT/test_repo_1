@@ -153,6 +153,9 @@ hg_storm_grid <- function(frs, track, storm_year, max_km, bounds = list(lat = c(
 # One storm's facility environment from provider inputs: eligible facilities, modelled wind, PRISM rainfall, population within a radius and TRI reporter status
 hg_storm_environment <- function(storm, track, frs, rain_files, blocks, tri_ids, tri_year, census_year, settings, max_km = 200, radius_m = 1000, crs = 5070, point_crs = 4269, land_sea = "model_landmask") {
   g <- hg_storm_grid(frs, track, as.integer(format(as.Date(storm$start_date), "%Y")), max_km, storm_start = storm$start_date)
+  if (!nrow(g)) { d <- hg_environment(storm$storm_id, data.frame(gridid = character(), glat = numeric(), glon = numeric(), min_km = numeric(), vmax_sust = numeric(), vmax_gust = numeric(), glandsea = logical()),
+      data.frame(id = character(), total_rain_mm = numeric(), max_daily_rain_mm = numeric(), complete = logical()), data.frame(id = character(), population_1km = numeric()), tri_ids, tri_year, census_year)
+    d$registry_date <- as.Date(character()); return(hg_environment_qc(d, max(as.numeric(track$wind_kt), na.rm = TRUE) * 0.514444, storm$start_date, max_km)) }   # no eligible facility within reach
   w <- hg_wind_field(hg_model_track(track), g, settings, land_sea = land_sea)
   p <- sf::st_as_sf(data.frame(id = g$gridid, lon = g$glon, lat = g$glat), coords = c("lon", "lat"), crs = point_crs)
   pop <- data.frame(id = g$gridid, population_1km = hg_population_within(p, blocks, radius_m, crs))
@@ -165,10 +168,10 @@ hg_storm_environment <- function(storm, track, frs, rain_files, blocks, tri_ids,
 hg_environment <- function(storm_id, wind, rain, population, tri_ids, tri_year, census_year) {
   for (z in list(wind$gridid, rain$id, population$id)) if (anyDuplicated(z)) stop("Duplicate facility identifiers in an environmental component")
   if (!setequal(wind$gridid, rain$id) || !setequal(wind$gridid, population$id)) stop("Environmental components cover different facilities")
-  d <- data.frame(REGISTRY_ID = wind$gridid, storm_id = storm_id, glat = wind$glat, glon = wind$glon, min_km = wind$min_km, vmax_sust = wind$vmax_sust, vmax_gust = wind$vmax_gust, glandsea = wind$glandsea, stringsAsFactors = FALSE)
+  d <- data.frame(REGISTRY_ID = wind$gridid, storm_id = rep(storm_id, length(wind$gridid)), glat = wind$glat, glon = wind$glon, min_km = wind$min_km, vmax_sust = wind$vmax_sust, vmax_gust = wind$vmax_gust, glandsea = wind$glandsea, stringsAsFactors = FALSE)
   m <- match(d$REGISTRY_ID, rain$id); d$total_rain_mm <- rain$total_rain_mm[m]; d$max_daily_rain_mm <- rain$max_daily_rain_mm[m]; d$rain_complete <- rain$complete[m]
-  d$census_year <- as.integer(census_year); d$population_1km <- population$population_1km[match(d$REGISTRY_ID, population$id)]
-  d$tri_year <- tri_year; d$tri_reporter_matched <- d$REGISTRY_ID %in% tri_ids
+  d$census_year <- rep(as.integer(census_year), nrow(d)); d$population_1km <- population$population_1km[match(d$REGISTRY_ID, population$id)]
+  d$tri_year <- rep(tri_year, nrow(d)); d$tri_reporter_matched <- d$REGISTRY_ID %in% tri_ids
   d
 }
 
