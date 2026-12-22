@@ -67,7 +67,8 @@ hg_tg_delta_check <- function(history, history_candidates, periods, cohort, env,
   L <- cohort$storm_id[which.max(as.Date(cohort$start_date))]; i <- match(L, storm_ids); co <- history$contributions
   h1 <- hg_tg_history(history_candidates$options, periods, cohort, env, catalog, P)$contributions
   a1 <- !length(hg_tg_affected(co[co$target_storm == L, ], h1[h1$target_storm == L, ], L))
-  c1 <- hg_certification_study(environment[[i]]$data, h1[h1$target_storm == L, ], hg_tg_cfg(P)); a2 <- identical(c1$certification, cert_storm[[i]]$certification) && identical(c1$turnover, cert_storm[[i]]$turnover)
+  c1 <- hg_certification_study(environment[[i]]$data, h1[h1$target_storm == L, ], hg_tg_cfg(P)); nt <- function(x) x[!grepl("seconds", names(x))]   # timings differ between runs
+  a2 <- identical(nt(c1$certification), nt(cert_storm[[i]]$certification)) && identical(nt(c1$turnover), nt(cert_storm[[i]]$turnover))
   x <- co[co$contributes, ]; inc <- x$incident_id[which.max(as.Date(x$incident_date))]; op <- history_candidates$options[history_candidates$options$incident_id != inc, ]
   h2 <- hg_tg_history(op, periods, cohort, env, catalog, P)$contributions; af <- hg_tg_affected(co, h2, cohort$storm_id)
   later <- cohort$storm_id[as.Date(cohort$start_date) > max(as.Date(x$incident_date[x$incident_id == inc]))]
