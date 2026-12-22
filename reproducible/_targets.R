@@ -22,6 +22,7 @@ hg_tg_blocks <- function(v, P) {
   .hg_blocks$x
 }
 hg_tg_environment <- function(sid, cohort, inputs, hurdat, frs, tri, P) {
+  cp <- getOption("hg.checkpoint"); if (is.function(cp)) cp()   # the runner saves finished branches to Drive during long stages
   s <- cohort[cohort$storm_id == sid, ]; i <- inputs[inputs$storm_id == sid, ]; sc <- P$profile$scoring
   rf <- hg_prism_snapshot(seq(as.Date(s$start_date), as.Date(s$end_date), by = "day"), file.path(snap, "prism"))
   hg_storm_environment(s, hg_storm_track(hurdat, sid), frs, rf, hg_tg_blocks(i$population_vintage, P), tri$REGISTRY_ID[tri$tri_year == i$tri_reporting_year], i$tri_reporting_year,
@@ -53,7 +54,8 @@ hg_tg_key <- function(co) { k <- intersect(c("incident_id", "REGISTRY_ID", "stor
 # Storms whose historical evidence differs between two contribution tables (the storms a corrected or removed record touches)
 hg_tg_affected <- function(old, new, storms) { a <- hg_tg_key(old); b <- hg_tg_key(new); s <- union(names(a), names(b)); s <- s[is.na(a[s]) | is.na(b[s]) | a[s] != b[s]]; intersect(storms, s) }
 # Release: every input and intermediate a delta run needs, with checksums; facility-level, so it stays in the private Drive folder
-hg_tg_release <- function(x, label, inputs) { v <- paste0(label, "_", substr(digest::digest(list(sort(inputs$sha256), Sys.getenv("HG_COMMIT"))), 1, 10))
+hg_tg_release <- function(x, label, inputs) { f <- Sys.getenv("HG_DELTA_OPTIONS")
+  v <- paste0(label, if (is.null(x$parent)) "_full_" else "_delta_", substr(digest::digest(list(sort(inputs$sha256), Sys.getenv("HG_COMMIT"), x$parent, Sys.getenv("HG_DELTA_STORMS"), if (nzchar(f)) digest::digest(file = f))), 1, 10))
   x$meta <- list(version = v, profile = Sys.getenv("HG_PROFILE"), commit = Sys.getenv("HG_COMMIT"), created_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"), inputs = inputs)
   d <- Sys.getenv("HG_RELEASE_DIR", file.path(Sys.getenv("HG_REPORTS", "reports"), "..", "release")); dir.create(d, recursive = TRUE, showWarnings = FALSE); p <- file.path(d, paste0("hg_release_", v, ".rds")); saveRDS(x, p)
   m <- data.frame(object = names(x), rows = vapply(x, function(o) if (is.data.frame(o)) nrow(o) else length(o), 0), sha256 = vapply(x, digest::digest, "", algo = "sha256"))

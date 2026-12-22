@@ -10,6 +10,7 @@ hg_run_settings <- function(...) utils::modifyList(list(
   stormwindmodel = c(url = "https://github.com/geanders/stormwindmodel.git", commit = "03e80bebdb96e9f24978e1174218c7b2688f8516", version = "0.1.5.9"),
   weathermetrics = c(url = "https://github.com/geanders/weathermetrics.git", commit = "52643efaa2dda36632fc721815913d14e1a7c5bf", version = "1.2.2"),
   packages = c("testthat", "writexl", "yaml", "digest", "jsonlite", "curl", "xml2", "readxl", "units", "stringdist", "RANN", "geosphere", "prism", "Rcpp", "lubridate", "maps", "plyr", "stringr", "tibble", "tidyr", "rlang"),
+  checkpoint_minutes = 20,
   stages = list(inputs = c("cohort", "frs", "tri", "input_checks"), environment = "environment", history = c("history", "scored", "score_tables"),
                 certification = c("cert", "supp", "headlines", "delta_check", "release"), regression = c("legacy_cert", "legacy_supp", "regression"), reporting = "report_manifest")), list(...))
 
@@ -118,7 +119,7 @@ hg_store_save <- function(s, paths, profile) {
 hg_run <- function(profile = "tx_independent_2004_2024", targets = NULL, publish = FALSE, resume = TRUE, s = hg_run_settings(), paths = hg_run_paths(), drive = requireNamespace("googledrive", quietly = TRUE) && googledrive::drive_has_token(),
                    mode = "full", release = NULL, storms = character(), options = NULL, hurdat = NULL) {
   run_id <- format(Sys.time(), "pipeline_%Y%m%dT%H%M%SZ", tz = "UTC"); commit <- tryCatch(system2("git", c("-C", paths$root, "rev-parse", "HEAD"), stdout = TRUE), error = function(e) "")
-  if (mode == "delta") { paths$store <- paste0(paths$store, "_delta_", format(Sys.time(), "%H%M%S")); rel <- if (file.exists(release %||% "")) release else hg_release_get(s, paths, release)
+  if (mode == "delta") { on.exit(Sys.setenv(HG_MODE = "full"), add = TRUE); paths$store <- paste0(paths$store, "_delta_", format(Sys.time(), "%H%M%S")); paths$reports <- file.path(paths$reports, "delta"); dir.create(paths$reports, recursive = TRUE, showWarnings = FALSE); rel <- if (file.exists(release %||% "")) release else hg_release_get(s, paths, release)
     Sys.setenv(HG_RELEASE_FILE = rel, HG_DELTA_STORMS = paste(storms, collapse = ","), HG_DELTA_OPTIONS = options %||% ""); resume <- FALSE; s$stages <- list(delta = "release", reporting = "report_manifest") }
   if (!is.null(hurdat)) Sys.setenv(HG_HURDAT = hurdat)
   Sys.setenv(HG_MODE = mode, HG_RELEASE_DIR = paths$release, HG_ROOT = paths$root, HG_PROFILE = profile, HG_SNAPSHOTS = paths$snap, HG_FIXTURES = paths$fixtures, HG_REPORTS = paths$reports, HG_RUN_ID = run_id, HG_COMMIT = commit[1],
@@ -126,6 +127,8 @@ hg_run <- function(profile = "tx_independent_2004_2024", targets = NULL, publish
   cfg <- hg_config(profile); hg_proj_network(FALSE); hg_proj_grids(paths$grids, utils::read.csv(file.path(paths$root, "manifests", "proj_grids.csv"), colClasses = "character"))   # grids pinned before any transformation
   ps <- hg_proj_state(); hg_log(paths, "Run ", run_id, " (", profile, ", commit ", substr(commit[1], 1, 7), "); PROJ ", ps$proj, ", grid service ", ps$network)
   if (resume && drive && hg_store_restore(s, paths, profile)) hg_log(paths, "Store restored from Drive")
+  if (resume && drive) { last <- Sys.time(); options(hg.checkpoint = function() if (difftime(Sys.time(), last, units = "mins") > s$checkpoint_minutes) {
+    tryCatch(hg_store_save(s, paths, profile), error = function(e) hg_log(paths, "Checkpoint upload failed: ", conditionMessage(e))); last <<- Sys.time() }); on.exit(options(hg.checkpoint = NULL), add = TRUE) }
   script <- file.path(paths$root, "_targets.R"); t0 <- Sys.time()
   stages <- if (is.null(targets)) s$stages else list(selected = targets)
   for (n in names(stages)) { t1 <- Sys.time()
@@ -152,7 +155,7 @@ hg_run <- function(profile = "tx_independent_2004_2024", targets = NULL, publish
 hg_publish <- function(s, paths, run_id = Sys.getenv("HG_RUN_ID")) {
   d <- googledrive::drive_mkdir(run_id, path = googledrive::as_id(s$runs_folder)); subs <- list()
   for (f in list.files(paths$reports, recursive = TRUE, full.names = TRUE)) { sub <- dirname(sub(paste0("^", paths$reports, "/?"), "", f))
-    dest <- if (sub == ".") d else { if (is.null(subs[[sub]])) subs[[sub]] <- googledrive::drive_mkdir(sub, path = d); subs[[sub]] }
+    mk <- function(x) if (x == ".") d else { if (is.null(subs[[x]])) subs[[x]] <<- googledrive::drive_mkdir(basename(x), path = mk(dirname(x))); subs[[x]] }; dest <- mk(sub)
     googledrive::drive_upload(f, path = dest, name = basename(f), overwrite = TRUE) }
   for (f in list.files(paths$out, full.names = TRUE)) googledrive::drive_upload(f, path = d, name = basename(f), overwrite = TRUE)
   hg_log(paths, "Published to HazardGraph_rebuild_runs/", run_id); invisible(d)

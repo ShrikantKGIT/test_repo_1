@@ -38,7 +38,7 @@ hg_test_pipeline <- function(root = normalizePath(Sys.getenv("HG_ROOT", ".")), s
     o <- targets::tar_outdated(script = script, store = store, callr_function = NULL, envir = globalenv()); add("full run", "no target is outdated after the run", length(o) == 0, head(o, 10))
     p <- targets::tar_progress(store = store); add("full run", "no target errored", !any(p$progress == "errored"))
     dc <- targets::tar_read(delta_check, store = store); add("delta", "delta path equals the full run and corrected records touch later storms only", all(dc$passed), paste(dc$check[!dc$passed]))
-    ce <- targets::tar_read(cert, store = store); eq <- function(a, b, k) { a <- a[do.call(order, a[k]), ]; b <- b[do.call(order, b[k]), ]; rownames(a) <- rownames(b) <- NULL; isTRUE(all.equal(a, b, check.attributes = FALSE)) }
+    ce <- targets::tar_read(cert, store = store); eq <- function(a, b, k) { a <- a[!grepl("seconds", names(a))]; b <- b[names(a)]; a <- a[do.call(order, unname(a)), ]; b <- b[do.call(order, unname(b)), ]; rownames(a) <- rownames(b) <- NULL; isTRUE(all.equal(a, b, check.attributes = FALSE)) }
     if (nzchar(delta_store) && file.exists(file.path(delta_store, "meta", "meta"))) { de <- targets::tar_read(cert, store = delta_store); af <- targets::tar_read(affected, store = delta_store)
       add("delta", "an end-to-end delta run from the release equals the full run", eq(ce$certification, de$certification, c("target_storm", "formulation", "weighting", "beta")) &&
           eq(ce$turnover, de$turnover, c("target_storm", "formulation")) && eq(ce$facility, de$facility, c("target_storm", "formulation", "REGISTRY_ID")), paste("recomputed:", paste(af, collapse = " "))) }
