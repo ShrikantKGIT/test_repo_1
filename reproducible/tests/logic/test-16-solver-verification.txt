@@ -13,3 +13,10 @@ test_that("brute-force enumeration confirms the component states", {
   s <- synth(9, nf = 12, ni = 6); expect_true(all(vapply(s$G, function(x) hg_states_agree(x, x$rows), NA) %in% TRUE))
   bad <- s$G[[1]]; bad$S <- bad$S[-1, , drop = FALSE]; expect_false(isTRUE(hg_states_agree(bad, bad$rows)) && nrow(s$G[[1]]$S) > 1)
 })
+
+test_that("one integer program over all components gives the decomposed bounds", {
+  skip_if_not_installed("lpSolve"); agree <- 0; n <- 0
+  for (seed in 1:4) { s <- synth(300 + seed, nf = 12, ni = 7); if (length(s$G) < 2) next; ce <- hg_certify_storm(s$p, s$G, "original", ks = 4)
+    for (i in seq_len(nrow(s$p))) for (w in c(FALSE, TRUE)) { n <- n + 1; agree <- agree + (hg_ilp_bounds(ce, s$G, i, w) == hg_ilp_bounds(ce, s$G, i, w, decompose = FALSE)) } }
+  expect_gt(n, 0); expect_equal(agree, n)
+})

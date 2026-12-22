@@ -39,3 +39,29 @@ hg_cluster_bootstrap <- function(x, cluster, stat, B = 2000, seed = 2027, conf =
   set.seed(seed); u <- unique(cluster); v <- vapply(seq_len(B), function(i) stat(x[unlist(lapply(sample(u, length(u), TRUE), function(c) which(cluster == c))), , drop = FALSE]), 0)
   data.frame(estimate = stat(x), lower = unname(stats::quantile(v, (1 - conf) / 2, na.rm = TRUE)), upper = unname(stats::quantile(v, 1 - (1 - conf) / 2, na.rm = TRUE)), clusters = length(u), B = B)
 }
+
+# Leave-one-storm-out (research cell 343): history-adjusted against environmental top-k hits of outcome positives with each storm excluded in turn
+hg_leave_one_storm_out <- function(hit, ks = c(50, 500), a = "nominal_rank", b = "environmental_rank", state = "quarantined") {
+  do.call(rbind, lapply(c("none", sort(unique(hit$target_storm))), function(s) { x <- hit[hit$target_storm != s, ]
+    do.call(rbind, lapply(ks, function(k) data.frame(excluded_storm = s, k = k, positives = nrow(x), a_hits = sum(x[[a]] <= k), b_hits = sum(x[[b]] <= k),
+      gained = sum(x[[a]] <= k & x[[b]] > k), lost = sum(x[[a]] > k & x[[b]] <= k), net_gain = sum(x[[a]] <= k) - sum(x[[b]] <= k), metric_state = state))) }))
+}
+
+# Recurrence of facilities across target storms (research cell 352)
+hg_recurrence <- function(x, label) { z <- table(x$REGISTRY_ID); if (!length(z)) return(NULL)
+  data.frame(scope = label, observations = nrow(x), unique_facilities = length(z), recurring_facilities = sum(z > 1), observations_from_recurring = sum(z[z > 1]),
+             maximum_storms = max(z), recurring_pct = 100 * mean(z > 1)) }
+
+# Outcome evidence against certification classes (research cell 337), aggregate counts only: positives by storm, formulation, k and overlap state
+hg_outcome_evidence <- function(cert, outcomes, ks = c(50, 500), state = "quarantined") {
+  o <- unique(outcomes[c("target_storm", "REGISTRY_ID", "overlap_state")]); o <- rbind(o, transform(unique(o[c("target_storm", "REGISTRY_ID")]), overlap_state = "all"))
+  x <- merge(cert, o, by = c("target_storm", "REGISTRY_ID")); x$group <- ifelse(x$target_storm == "AL092017", "AL092017", "other storms")
+  x <- rbind(x, transform(x, group = "all storms")); out <- NULL
+  for (g in split(x, list(x$group, x$formulation, x$overlap_state), drop = TRUE)) for (k in ks) { cls <- g[[paste0("top", k)]]
+    ent <- cert$formulation == g$formulation[1] & (g$group[1] == "all storms" | (cert$target_storm == "AL092017") == (g$group[1] == "AL092017")) & cert$nominal_rank <= k & cert$environmental_rank > k
+    out <- rbind(out, data.frame(group = g$group[1], formulation = g$formulation[1], overlap_state = g$overlap_state[1], k = k, positives = nrow(g), nominal_hits = sum(g$nominal_rank <= k),
+      environmental_hits = sum(g$environmental_rank <= k), entered_with_history = sum(ent), positives_entered = sum(g$nominal_rank <= k & g$environmental_rank > k),
+      positives_left = sum(g$nominal_rank > k & g$environmental_rank <= k), guaranteed = sum(cls == "guaranteed"), assignment_dependent = sum(cls == "assignment_dependent"),
+      guaranteed_outside = sum(cls == "guaranteed_outside"), metric_state = state)) }
+  out
+}

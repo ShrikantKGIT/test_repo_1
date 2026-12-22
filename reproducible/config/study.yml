@@ -477,6 +477,8 @@ profiles:
         leave_one_out: true
         bootstrap: 2000
         outcome_set: facility_linked               # TCEQ outcome set used for descriptive recall; metric_state quarantined
+        miss_budgets: [0, 1, 2, 5]                 # research omission budgets (missing true incidents per storm)
+        exhaustive_joint_states: 10000             # nominal ranks outside their bounds are replayed over every joint state up to this count
       tri_source: SRC02 EDGI archive of EPA TRI Basic Plus (Zenodo 10.5281/zenodo.14649149), md5 checked against the record
       claim_scope: retrospective reconstruction from current provider archives; not a prospective prediction and not an empirical validation
     tceq_review_2026_12:                           # independent-review package (EV22, EV23)

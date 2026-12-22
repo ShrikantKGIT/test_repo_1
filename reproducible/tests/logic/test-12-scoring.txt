@@ -101,3 +101,12 @@ test_that("cohort scoring recomputes contributions per weighting and produces th
   tb <- hg_score_tables(sc, es, h$audit); expect_equal(nrow(tb$storms), 2); expect_true(all(c("historical_signal", "contributing_options") %in% names(tb$storms)))
   expect_equal(nrow(tb$weighting), 2 * 2 * 4); expect_true(all(tb$weighting$top_k_overlap[tb$weighting$weighting == "original"] == pmin(tb$weighting$k[tb$weighting$weighting == "original"], 4)))
 })
+
+test_that("rank discrepancies against reference doubles are explained by exact ties or double rounding", {
+  p <- data.frame(target_storm = "T", formulation = "consequence", REGISTRY_ID = c("A", "B", "C", "D"), E_num = c(1, 3, 2, 1), E_den = c(10, 10, 10, 2), L_exact = TRUE,
+                  L_nom_exact = c("2/10", "0/1", "1/10", "0/1"), L_nom = c(0.2, 0, 0.1, 0), stringsAsFactors = FALSE)
+  s_ref <- c(0.1 + 0.2, 0.3, 0.2 + 0.1, 0.5)   # A, B and C are exactly 3/10; the doubles of A and C are 0.30000000000000004
+  a <- hg_rank_discrepancy(p, s_ref, hg_rank(s_ref, p$REGISTRY_ID), 1:4)
+  expect_equal(a$summary$reference_reproduced, 4); expect_equal(a$summary$discrepant, 2); expect_equal(a$summary$explained, 2)   # exact ID order A, B, C; the doubles put C before B
+  expect_true(all(a$pairs$class == "exact tie ordered by double rounding")); expect_equal(hg_rank_exact(p$REGISTRY_ID, p$E_num, p$E_den, c(2, 0, 1, 0), c(10, 1, 10, 1)), c(2, 3, 4, 1))
+})

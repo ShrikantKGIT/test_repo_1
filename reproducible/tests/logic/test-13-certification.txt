@@ -64,3 +64,16 @@ test_that("the 12-storm certification reproduces the research integer-exact cert
   # must be a facility where the two research tables disagree with each other
   expect_equal(out$exact_rank_r_differences, out$exact_rank_r_vs_integer_cert)
 })
+
+test_that("a nominal rank outside its certified bounds occurs only when the nominal shares are not an admissible assignment", {
+  res <- NULL
+  for (seed in 1:40) { s <- synth(500 + seed, nf = 12, ni = 6); if (!length(s$G)) next
+    if (seed %% 4 == 0) { co <- s$co[s$co$contributes & !duplicated(s$co$incident_id), ]; co$options_k <- 1L   # single-option incidents: the nominal shares are an assignment
+      s$p <- hg_priority(s$p[setdiff(names(s$p), grep("^L_|uncertainty|S_nom|D_history|weighting|beta", names(s$p), value = TRUE))], hg_history_bounds(co)); s$G <- hg_storm_states(hg_assignment_graph(co), "T") }
+    ce <- hg_certify_storm(s$p, s$G, "original", ks = 4, extra = seq_len(nrow(s$p))); a <- hg_nominal_attainability(ce, s$G)
+    out <- which(ce$cert$nominal_rank < ce$cert$lower_rank | ce$cert$nominal_rank > ce$cert$upper_rank); ex <- hg_exhaustive_ranks(ce, s$G, seq_len(nrow(ce$p)))
+    res <- rbind(res, data.frame(seed = seed, attainable = a$nominal_attainable, fractional = a$fractional_facilities, outside = a$nominal_above_upper + a$nominal_below_lower,
+      exhaustive_agree = all(ex$min_rank == ce$cert$lower_rank & ex$max_rank == ce$cert$upper_rank))) }
+  record(res, "nominal_attainability_random"); expect_true(all(res$exhaustive_agree)); expect_true(all(res$outside[res$attainable] == 0)); expect_true(all(res$fractional[res$attainable] == 0))
+  expect_gt(sum(!res$attainable), 0); expect_gt(sum(res$attainable), 0)
+})

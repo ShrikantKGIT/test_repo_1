@@ -99,3 +99,96 @@ hg_certification_study <- function(env, contributions, cfg, periods = NULL, posi
       out$bootstrap <- do.call(rbind, lapply(ks, function(k) cbind(k = k, method = "nominal_rank", hg_cluster_bootstrap(hit, hit$target_storm, function(d) mean(d$nominal_rank <= k), cfg$bootstrap, cfg$seed), metric_state = "quarantined"))) } }
   out
 }
+
+# Missing-candidate budgets (research cell 308): conservative bounds when up to m true incidents are absent from the candidate sets, each able to add one weighted
+# count to any facility with prior exposure; computed in double precision as in the research; near_ties counts compared values that differ by less than the tolerance
+hg_miss_budget <- function(p, D, weighting = "original", budgets = c(0, 1, 2, 5), ks = c(50, 500), incidents = 0, tol = 1e-9) {
+  pos <- order(order(p$REGISTRY_ID, method = "radix")); n <- nrow(p); z <- function(v) ifelse(is.na(v), 0, v); E <- p$E_num / p$E_den
+  w <- hg_weight(z(D), weighting)$value; q <- ifelse(z(D) > 0, w, 0); lo0 <- E + z(p$L_min); hi0 <- E + z(p$L_max); e <- tol * max(abs(hi0), 1)
+  do.call(rbind, lapply(budgets, function(m) { k <- min(m, incidents); lo <- E + pmax(0, z(p$L_min) - k * q); hi <- hi0 + k * q
+    best <- pmax(1, 1 + hg_ahead(lo0, hi, pos) - k); worst <- pmin(n, 1 + hg_ahead(hi0, lo, pos) - (hi0 > lo) + k)
+    nt <- function(ref, v) { r <- sort(unique(ref)); i <- findInterval(v, r); d1 <- v - r[pmax(i, 1)]; d2 <- r[pmin(i + 1, length(r))] - v; sum((d1 > 0 & d1 <= e) | (d2 > 0 & d2 <= e)) }
+    x <- data.frame(target_storm = p$target_storm[1], formulation = p$formulation[1], weighting = weighting, omission_budget = m, effective_budget = k, near_ties = nt(lo0, hi) + nt(hi0, lo))
+    for (kk in ks) { x[[paste0("guaranteed", kk)]] <- sum(worst <= kk); x[[paste0("not_excluded", kk)]] <- sum(best <= kk) }
+    x }))
+}
+
+# Supplementary certification analyses for one cohort (primary weighting): nominal attainability with exact and exhaustive checks of every nominal rank outside its
+# bounds, decomposed against monolithic integer programs, missing-candidate budgets, rank discrepancies against reference doubles, outcome evidence by certification
+# class, leave-one-storm-out, recurrence and facility-cluster bootstrap. Outcome figures stay quarantined; guarantees are conditional on the model and candidate sets.
+hg_certification_supplement <- function(env, contributions, cfg, D, outcomes = NULL, reference = NULL, log = message) {
+  co <- contributions; ks <- unlist(cfg$ks); w <- cfg$primary; g_all <- hg_assignment_graph(co); B <- hg_history_bounds(co, w)
+  sc <- list(consequence = hg_environment_score(env, "consequence", cfg$ready), release = hg_environment_score(env, "release", cfg$ready))
+  one <- function(s) { out <- list(); fac <- list(); G <- if (any(g_all$target_storm == s)) hg_storm_states(g_all, s) else list(); t0 <- Sys.time()
+    add <- function(n, x) if (!is.null(x) && nrow(x)) out[[n]] <<- rbind(out[[n]], x)
+    ninc <- length(unique(co$incident_id[co$target_storm == s & co$contributes]))
+    for (f in names(sc)) { p <- hg_priority(sc[[f]][sc[[f]]$target_storm == s, ], B); r <- hg_certify_storm(p, G, w, ks); ct <- r$cert; fac[[f]] <- ct
+      add("nominal_attainability", hg_nominal_attainability(r, G)); outside <- function(ct) which(ct$nominal_rank < ct$lower_rank | ct$nominal_rank > ct$upper_rank)
+      o <- outside(ct); if (length(o) && any(ct$method[o] != "exact")) { r <- hg_certify_storm(p, G, w, ks, extra = o); ct <- r$cert; fac[[f]] <- ct; o <- outside(ct) }   # exact bounds for these
+      if (length(o)) { ex <- hg_exhaustive_ranks(r, G, o, cfg$exhaustive_joint_states); il <- requireNamespace("lpSolve", quietly = TRUE)
+        add("nominal_outside", data.frame(target_storm = s, formulation = f, facility_position = o, nominal_rank = ct$nominal_rank[o], lower_rank = ct$lower_rank[o], upper_rank = ct$upper_rank[o],
+          ilp_agree = if (il) vapply(o, function(i) hg_ilp_bounds(r, G, i) == ct$lower_rank[i] && hg_ilp_bounds(r, G, i, TRUE) == ct$upper_rank[i], NA) else NA,
+          replay_agree = hg_replay_bounds(r, G, o)$agree, joint_states = if (is.null(ex)) NA else ex$joint_states, exhaustive_min = if (is.null(ex)) NA else ex$min_rank,
+          exhaustive_max = if (is.null(ex)) NA else ex$max_rank, attainable = utils::tail(out$nominal_attainability$nominal_attainable, 1))) }
+      ex <- which(ct$method == "exact"); ex <- ex[unique(round(seq(1, length(ex), length.out = min(length(ex), cfg$ilp_facilities))))]
+      if (length(ex) && requireNamespace("lpSolve", quietly = TRUE)) for (i in ex) for (wst in c(FALSE, TRUE)) {
+        t1 <- Sys.time(); a <- hg_ilp_bounds(r, G, i, wst); t2 <- Sys.time(); b <- hg_ilp_bounds(r, G, i, wst, decompose = FALSE); t3 <- Sys.time()
+        add("solver_benchmark", data.frame(target_storm = s, formulation = f, bound = if (wst) "worst" else "best", components = length(G), certified = if (wst) ct$upper_rank[i] else ct$lower_rank[i],
+          decomposed = a, monolithic = b, decomposed_seconds = as.numeric(t2 - t1, units = "secs"), monolithic_seconds = as.numeric(t3 - t2, units = "secs"))) }
+      add("miss_budgets", hg_miss_budget(p, D$D[match(paste(p$target_storm, p$REGISTRY_ID), paste(D$target_storm, D$REGISTRY_ID))], w, unlist(cfg$miss_budgets), ks, ninc))
+      if (!is.null(reference) && any(reference$target_storm == s & reference$formulation == f)) { x <- reference[reference$target_storm == s & reference$formulation == f, ]
+        m <- match(x$REGISTRY_ID, p$REGISTRY_ID); s_ref <- x$score[match(p$REGISTRY_ID, x$REGISTRY_ID)]
+        if (!anyNA(s_ref)) { a <- hg_rank_discrepancy(p, s_ref, x$rank_ref[!is.na(x$rank_ref)], m[!is.na(x$rank_ref)]); add("rank_discrepancy", a$summary)
+          if (nrow(a$pairs)) add("rank_discrepancy_pairs", data.frame(target_storm = s, formulation = f, a$pairs)) } } }
+    log("Supplement ", s, " in ", round(as.numeric(difftime(Sys.time(), t0, units = "secs"))), " s"); out$facility <- do.call(rbind, fac); out }
+  storms <- sort(unique(sc$consequence$target_storm)); cores <- min(cfg$cores %||% 1L, length(storms))
+  res <- if (cores > 1) parallel::mclapply(storms, one, mc.cores = cores, mc.preschedule = FALSE) else lapply(storms, one)
+  bad <- vapply(res, inherits, NA, "try-error"); if (any(bad)) stop("Supplement failed for ", paste(storms[bad], collapse = ", "), ": ", as.character(res[[which(bad)[1]]]))
+  out <- lapply(stats::setNames(nm = unique(unlist(lapply(res, names)))), function(n) do.call(rbind, lapply(res, `[[`, n)))
+  if (!is.null(outcomes)) { pos <- unique(outcomes$facility_linked[c("target_storm", "REGISTRY_ID", "overlap_state")]); ct <- out$facility
+    out$outcome_evidence <- hg_outcome_evidence(ct, pos, ks); hit <- ct[paste(ct$target_storm, ct$REGISTRY_ID) %in% paste(pos$target_storm, pos$REGISTRY_ID), ]
+    out$leave_one_storm_out <- do.call(rbind, lapply(split(hit, hit$formulation), function(h) cbind(formulation = h$formulation[1], hg_leave_one_storm_out(h, ks))))
+    sc1 <- ct[ct$formulation == "consequence", ]; nh <- function(x) x[x$target_storm != "AL092017", ]
+    out$recurrence <- rbind(hg_recurrence(sc1, "all screened facility-storm rows"), do.call(rbind, lapply(names(outcomes), function(n) { y <- unique(outcomes[[n]][c("target_storm", "REGISTRY_ID")])
+      rbind(hg_recurrence(y, paste(n, "positives")), hg_recurrence(nh(y), paste(n, "positives outside AL092017"))) })))
+    z <- table(table(unique(pos[c("target_storm", "REGISTRY_ID")])$REGISTRY_ID)); out$recurrence_frequency <- data.frame(storms = as.integer(names(z)), facilities = as.integer(z))
+    h1 <- hit[hit$formulation == "consequence", ]
+    if (nrow(h1)) out$bootstrap_facility <- do.call(rbind, lapply(ks, function(k) cbind(k = k, method = c("nominal_rank", "environmental_rank"), cluster = "facility", rbind(
+      hg_cluster_bootstrap(h1, h1$REGISTRY_ID, function(d) mean(d$nominal_rank <= k), cfg$bootstrap, cfg$seed), hg_cluster_bootstrap(h1, h1$REGISTRY_ID, function(d) mean(d$environmental_rank <= k), cfg$bootstrap, cfg$seed)), metric_state = "quarantined"))) }
+  out$facility <- NULL; out
+}
+
+# Headline findings of one cohort recomputed from its study tables, each with numerator, denominator, unit and aggregation so that a reader can check it
+hg_study_headlines <- function(t, cohort, k = 50) {
+  h <- NULL; row <- function(id, finding, f, num, den, unit, agg, src) h <<- rbind(h, data.frame(cohort = cohort, headline = id, finding = finding, formulation = f, numerator = num,
+    denominator = den, value = if (is.na(den) || den == 0) num else num / den, unit = unit, aggregation = agg, source = src, stringsAsFactors = FALSE))
+  ce <- t$certification; b <- ce[ce$weighting == "original" & ce$beta == 1, ]
+  for (f in c("consequence", "release")) { x <- b[b$formulation == f, ]; tu <- t$turnover[t$turnover$formulation == f, ]; ri <- t$rank_intervals[t$rank_intervals$formulation == f, ]
+    ev <- t$environment_vs_history[t$environment_vs_history$formulation == f & t$environment_vs_history$k == k, ]; pl <- sum(pmin(k, x$facilities)); pl5 <- sum(pmin(500, x$facilities))
+    row("H01", "top-k places", f, pl, NA, "storm-specific rank positions", "sum over storms of min(k, facilities)", "certification")
+    row("H02", "guaranteed in top k", f, sum(x[[paste0("guaranteed", k)]]), pl, "facility-storm pairs / places", "sum over storms", "certification")
+    row("H03", "assignment-dependent for top k", f, sum(x[[paste0("dependent", k)]]), NA, "facility-storm pairs", "sum over storms", "certification")
+    row("H04", "storms with any assignment-dependent facility", f, sum(x[[paste0("dependent", k)]] > 0), nrow(x), "storms", "count", "certification")
+    row("H05", "guaranteed in top 500", f, sum(x$guaranteed500), pl5, "facility-storm pairs / places", "sum over storms", "certification")
+    row("H06", "assignment-dependent for top 500", f, sum(x$dependent500), NA, "facility-storm pairs", "sum over storms", "certification")
+    row("H07", "storms whose top k can change", f, sum(tu$exact_maximum > 0), nrow(tu), "storms", "count", "turnover")
+    row("H08", "median exact maximum turnover where positive", f, stats::median(tu$exact_maximum[tu$exact_maximum > 0]), NA, "places of k", "median over storms", "turnover")
+    row("H09", "largest exact maximum turnover", f, max(tu$exact_maximum), k, "places of k", "maximum over storms", "turnover")
+    row("H10", "storms where sampling found less than the exact maximum", f, sum(tu$maximum_sampled < tu$exact_maximum), sum(tu$exact_maximum > 0), "storms", "count among storms with positive maximum", "turnover")
+    row("H11", "storms where sampling found at most half the exact maximum", f, sum(2 * tu$maximum_sampled <= tu$exact_maximum & tu$exact_maximum > 0), sum(tu$exact_maximum > 0), "storms", "count among storms with positive maximum", "turnover")
+    row("H12", "median ratio of sampled to exact maximum", f, stats::median((tu$maximum_sampled / tu$exact_maximum)[tu$exact_maximum > 0]), NA, "ratio", "median over storms with positive maximum", "turnover")
+    row("H13", "assignment-dependent facilities that looked stable in every sample", f, sum(tu$apparent_stable), sum(tu$dependent), "facility-storm pairs", "sum over storms", "turnover")
+    row("H14", "certified turnover bound attained", f, sum(tu$bound_attained), nrow(tu), "storms", "count", "turnover")
+    row("H15", "nominal top-k facilities with a rank interval", f, sum(ri[[paste0("nominal_top", k, "_with_interval")]]), pl, "facility-storm pairs / places", "sum over storms", "rank_intervals")
+    row("H16", "facilities entering the top k through history", f, sum(ev$entered_with_history), pl, "facility-storm pairs / places", "sum over storms", "environment_vs_history")
+    for (w in unique(ce$weighting)) { y <- ce[ce$weighting == w & ce$formulation == f, ]; for (bt in unique(y$beta)) { z <- y[y$beta == bt, ]
+      row("H17", paste0("guaranteed in top k, weighting ", w, ", beta ", bt), f, sum(z[[paste0("guaranteed", k)]]), pl, "facility-storm pairs / places", "sum over storms", "certification") } } }
+  if (!is.null(t$recall)) for (i in seq_len(nrow(t$recall))) row("H18", paste0("recall, ", t$recall$method[i], ", k = ", t$recall$k[i], " (quarantined)"), "consequence", t$recall$hits[i], t$recall$positives_in_population[i], "facility-storm positive pairs", "pooled over storms", "recall")
+  if (!is.null(t$leakage)) row("H19", "leakage violations", "both", sum(t$leakage$incident_on_or_after_cutoff + t$leakage$storm_end_on_or_after_cutoff + t$leakage$target_storm_option), sum(t$leakage$options), "contributing options", "sum over storms", "leakage")
+  row("H20", "1/sqrt(D) near-tied pairs compared exactly", "both", sum(ce$near_ties_checked, na.rm = TRUE), NA, "adjacent pairs", "sum over storms and formulations", "certification")
+  if (!is.null(t$solver_ilp)) row("H21", "integer program agrees with certified bounds", "consequence", sum(t$solver_ilp$agree), sum(t$solver_ilp$checked), "facilities", "sum over storms", "solver_ilp")
+  if (!is.null(t$solver_replay)) row("H22", "bound witnesses replay", "both", sum(t$solver_replay$agree), sum(t$solver_replay$replayed), "facilities", "sum over storms", "solver_replay")
+  if (!is.null(t$solver_states)) row("H23", "components enumerated without disagreement", "both", sum(t$solver_states$brute_checked) - sum(t$solver_states$brute_failed), sum(t$solver_states$components), "components", "sum over storms", "solver_states")
+  if (!is.null(t$leave_one_out)) row("H24", "single-incident removals that change the nominal top k", "consequence", sum(t$leave_one_out$incidents_changing_topk), sum(t$leave_one_out$incidents), "incident removals", "sum over storms", "leave_one_out")
+  h
+}

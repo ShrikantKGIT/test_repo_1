@@ -30,20 +30,21 @@ hg_replay_turnover <- function(tu, G) {
 }
 
 # Exact rank extrema by integer programming (lpSolve), an independent solver: one binary per option row and per counted facility
-hg_ilp_bounds <- function(ce, G, i, worst = FALSE) {
+hg_ilp_bounds <- function(ce, G, i, worst = FALSE, decompose = TRUE) {   # decompose = FALSE solves one program over all components
   own <- ce$owner[i]; key <- ce$keys$key; pos <- ce$pos; fixed <- which(ce$owner == 0)
   z <- if (own == 0) ce$keys$base[i] else unique(ce$KM[[own]]$K[, match(i, ce$KM[[own]]$f)])
+  oj <- own; if (!decompose && length(G)) { G <- list(list(rows = do.call(rbind, lapply(G, `[[`, "rows")))); oj <- as.integer(own > 0) }
   vals <- vapply(z, function(v) {
     r <- 1 + sum(ce$keys$base[fixed] > v | (ce$keys$base[fixed] == v & pos[fixed] < pos[i]))
     for (j in seq_along(G)) {
       a <- G[[j]]$rows; f <- match(a$REGISTRY_ID, ce$p$REGISTRY_ID); fs <- setdiff(unique(stats::na.omit(f)), i)
-      inc <- unique(a$incident_id); n <- nrow(a); m <- length(fs); if (!m && own != j) next
+      inc <- unique(a$incident_id); n <- nrow(a); m <- length(fs); if (!m && oj != j) next
       thr <- vapply(fs, function(x) { c <- 0:sum(f == x, na.rm = TRUE); k <- key(rep(x, length(c)), c); min(c(c[k > v | (k == v & pos[x] < pos[i])], Inf)) }, 0)
       X <- outer(inc, a$incident_id, "==") * 1; Nm <- if (m) outer(fs, f, "==") * 1 else matrix(0, 0, n); Nm[is.na(Nm)] <- 0
       big <- vapply(fs, function(x) sum(f == x, na.rm = TRUE) + 1, 0)
       A <- rbind(cbind(X, matrix(0, length(inc), m)), cbind(Nm, -diag(pmin(thr, big), m)), cbind(Nm, -diag(big, m)))
       dir <- c(rep("=", length(inc)), rep(">=", m), rep("<=", m)); rhs <- c(rep(1, length(inc)), rep(0, m), pmin(thr, big) - 1)
-      if (own == j) { ci <- (f %in% i) * 1; ci[is.na(ci)] <- 0; A <- rbind(A, c(ci, numeric(m))); dir <- c(dir, "="); rhs <- c(rhs, which(key(rep(i, length(0:sum(f == i, na.rm = TRUE))), 0:sum(f == i, na.rm = TRUE)) == v)[1] - 1) }
+      if (oj == j) { ci <- (f %in% i) * 1; ci[is.na(ci)] <- 0; A <- rbind(A, c(ci, numeric(m))); dir <- c(dir, "="); rhs <- c(rhs, which(key(rep(i, length(0:sum(f == i, na.rm = TRUE))), 0:sum(f == i, na.rm = TRUE)) == v)[1] - 1) }
       fit <- lpSolve::lp(if (worst) "max" else "min", c(numeric(n), rep(1, m)), A, dir, rhs, all.bin = TRUE)
       if (fit$status != 0) return(NA_real_); r <- r + round(fit$objval)
     }
@@ -60,4 +61,11 @@ hg_lemma_audit <- function(audit, turnover = NULL, ks = c(50, 500)) {
   if (!is.null(turnover)) { m <- match(paste(x$target_storm, x$formulation, x$weighting), paste(turnover$target_storm, turnover$formulation, turnover$weighting))
     x$turnover_within_bound <- is.na(m) | turnover$exact_maximum[m] <= turnover$certified_upper_bound[m] }
   x$all_hold <- apply(x[setdiff(names(x), c("target_storm", "formulation", "weighting"))], 1, all); x
+}
+
+# Ranks of chosen facilities over every joint state of the components (exhaustive replay), when the number of joint states is small enough
+hg_exhaustive_ranks <- function(ce, G, facilities, max_joint = 1e4) {
+  ns <- vapply(G, function(g) nrow(g$S), 0); if (!length(G) || prod(ns) > max_joint) return(NULL); grid <- as.matrix(expand.grid(lapply(ns, seq_len)))
+  R <- matrix(apply(grid, 1, function(s) hg_replay_ranks(ce, hg_assignment(G, s))[facilities]), nrow = length(facilities))
+  data.frame(facility = facilities, joint_states = nrow(grid), min_rank = apply(R, 1, min), max_rank = apply(R, 1, max))
 }

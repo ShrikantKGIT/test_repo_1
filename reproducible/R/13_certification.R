@@ -129,3 +129,16 @@ hg_certify <- function(lower, upper, k) ifelse(upper <= k, "guaranteed", ifelse(
 
 # States of every component of one target storm
 hg_storm_states <- function(graph, storm, max_rows = 250000) lapply(split(graph[graph$target_storm == storm, ], graph$component[graph$target_storm == storm]), hg_component_states, max_rows = max_rows)
+
+# Nominal attainability (exact): the nominal shares are an admissible assignment only when every component's nominal count vector is one of its states;
+# otherwise the nominal score is a fractional average of assignments and its rank need not lie within the certified bounds
+hg_nominal_attainability <- function(ce, G) {
+  l <- hg_frac_parse(ifelse(is.na(ce$p$L_nom_exact), "0/1", ce$p$L_nom_exact)); l$den[is.na(l$den)] <- 1
+  w <- hg_weight(ifelse(is.na(ce$p$D_history), 1, ce$p$D_history), ce$cert$weighting[1]); if (!isTRUE(w$exact)) stop("Nominal attainability needs a rational weighting")
+  q <- list(num = l$num * w$den, den = l$den * w$num); int <- q$num %% q$den == 0   # nominal expected counts q_nom = L_nom / w(D)
+  comp <- vapply(seq_along(G), function(j) { f <- ce$KM[[j]]$f; all(int[f]) && any(apply(G[[j]]$S, 1, function(s) all(s == q$num[f] / q$den[f]))) }, NA)
+  ct <- ce$cert; below <- ct$nominal_rank < ct$lower_rank; above <- ct$nominal_rank > ct$upper_rank
+  data.frame(target_storm = ct$target_storm[1], formulation = ct$formulation[1], weighting = ct$weighting[1], facilities = nrow(ct), historical_facilities = sum(q$num > 0),
+             fractional_facilities = sum(!int), components = length(G), attainable_components = sum(comp), nominal_attainable = all(comp),
+             nominal_above_upper = sum(above), nominal_below_lower = sum(below), stringsAsFactors = FALSE)
+}

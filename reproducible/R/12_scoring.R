@@ -145,3 +145,20 @@ hg_score_tables <- function(scored, env_summary, history_audit, primary = "origi
     a$max_historical_score <- scored[[w]]$audit$max_historical_score[match(a$target_storm, scored[[w]]$audit$target_storm)]; a }))
   list(storms = storm, comparators = methods, weighting = wt)
 }
+
+# Audit of exact ranks against ranks of reference double scores (radix ID tie-break): for each facility whose reference rank differs, the facilities whose
+# order relative to it changes, classified as an exact tie or two distinct values that the doubles tie or misorder; the counted changes must explain the rank difference
+hg_rank_discrepancy <- function(p, s_ref, rank_ref, rows, tol = 1e-12) {
+  l <- if (isTRUE(p$L_exact[1])) hg_frac_parse(ifelse(is.na(p$L_nom_exact), "0/1", p$L_nom_exact)) else list(num = p$L_nom * 0, den = rep(1, nrow(p))); l$den[is.na(l$den)] <- 1
+  ex <- hg_rank_exact(p$REGISTRY_ID, p$E_num, p$E_den, l$num, l$den); db <- hg_rank(s_ref, p$REGISTRY_ID); d <- rows[ex[rows] != rank_ref]
+  pairs <- do.call(rbind, c(list(data.frame(facility = integer(), other = integer(), class = character())), lapply(d, function(i) {
+    j <- setdiff(which(abs(s_ref - s_ref[i]) <= tol * max(1, abs(s_ref[i]))), i); ch <- j[(ex[j] < ex[i]) != (db[j] < db[i])]; if (!length(ch)) return(NULL)
+    cmp <- vapply(ch, function(x) hg_exact_cmp(p$E_num[x], p$E_den[x], l$num[x], l$den[x], p$E_num[i], p$E_den[i], l$num[i], l$den[i]), 0)
+    data.frame(facility = i, other = ch, class = ifelse(cmp == 0, "exact tie ordered by double rounding", ifelse(s_ref[ch] == s_ref[i], "distinct values with equal doubles", "distinct values misordered by doubles"))) })))
+  gain <- vapply(d, function(i) { j <- pairs$other[pairs$facility == i]; sum(ex[j] < ex[i]) - sum(db[j] < db[i]) }, 0)
+  list(summary = data.frame(target_storm = p$target_storm[1], formulation = p$formulation[1], reference_rows = length(rows), reference_reproduced = sum(db[rows] == rank_ref),
+         discrepant = length(d), explained = sum(ex[d] - db[d] == gain), exact_ties = sum(pairs$class == "exact tie ordered by double rounding"),
+         equal_doubles = sum(pairs$class == "distinct values with equal doubles"), misordered_doubles = sum(pairs$class == "distinct values misordered by doubles"),
+         max_double_gap = if (nrow(pairs)) max(abs(s_ref[pairs$facility] - s_ref[pairs$other])) else 0, max_rank_shift = if (length(d)) max(abs(ex[d] - db[d])) else 0),
+       pairs = pairs, facilities = d)
+}

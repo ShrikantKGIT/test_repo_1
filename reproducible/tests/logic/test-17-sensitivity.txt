@@ -25,4 +25,31 @@ test_that("the cohort certification study produces every table and its guarantee
   expect_equal(r$solver_replay$agree, r$solver_replay$replayed); if (!is.null(r$solver_ilp)) expect_equal(r$solver_ilp$agree, r$solver_ilp$checked)
   expect_true(all(r$turnover$maximum_sampled <= r$turnover$exact_maximum)); expect_true(all(r$leakage$clean)); expect_true(all(r$recall$metric_state == "quarantined"))
   expect_true(all(r$facility$lower_rank <= r$facility$upper_rank))
+  h <- hg_study_headlines(r, "test", 5); x <- r$certification[r$certification$weighting == "original" & r$certification$beta == 1 & r$certification$formulation == "consequence", ]
+  expect_equal(h$numerator[h$headline == "H02" & h$formulation == "consequence"], sum(x$guaranteed5)); expect_equal(h$denominator[h$headline == "H01" & h$formulation == "consequence"], NA_real_)
+  expect_equal(h$numerator[h$headline == "H01" & h$formulation == "consequence"], sum(pmin(5, x$facilities)))
+})
+
+test_that("missing-candidate budgets widen the conservative bounds monotonically", {
+  s <- synth(77, nf = 30, ni = 8); D <- sample(0:4, nrow(s$p), TRUE); D[!is.na(s$p$D)] <- s$p$D[!is.na(s$p$D)]
+  m <- hg_miss_budget(s$p, D, "original", c(0, 1, 2, 5), c(5, 10), incidents = 3); expect_equal(m$effective_budget, c(0, 1, 2, 3))
+  expect_true(all(diff(m$guaranteed5) <= 0) && all(diff(m$not_excluded5) >= 0)); expect_true(all(m$near_ties >= 0))
+  ce <- hg_certify_storm(s$p, s$G, "original", ks = c(5, 10)); expect_lte(m$guaranteed5[1], ce$audit$guaranteed5)
+})
+
+test_that("the supplementary certification analyses produce every table and their checks hold", {
+  set.seed(6); n <- 60; ids <- sprintf("F%03d", 1:n)
+  env <- do.call(rbind, lapply(c("S1", "S2"), function(s) data.frame(REGISTRY_ID = ids, storm_id = s, vmax_sust = sample(1:9, n, TRUE), total_rain_mm = sample(1:12, n, TRUE), population_1km = sample(0:6, n, TRUE),
+    tri_reporter_matched = runif(n) < 0.3, rain_complete = TRUE, min_km = runif(n, 0, 200))))
+  co <- do.call(rbind, lapply(c("S1", "S2"), function(s) do.call(rbind, lapply(1:10, function(i) data.frame(target_storm = s, incident_id = paste0(s, "_", i), REGISTRY_ID = sample(ids[1:25], sample(1:3, 1)), contributes = TRUE)))))
+  co$D <- as.integer(1 + match(co$REGISTRY_ID, ids) %% 4); co$options_k <- as.integer(stats::ave(seq_len(nrow(co)), co$target_storm, co$incident_id, FUN = length))
+  D <- data.frame(target_storm = rep(c("S1", "S2"), each = n), REGISTRY_ID = ids, D = as.integer(1 + seq_len(n) %% 4))
+  oc <- list(facility_linked = data.frame(target_storm = c("S1", "S2"), REGISTRY_ID = ids[c(2, 2)], overlap_state = "unresolved_candidates"))
+  cfg <- list(ks = c(5, 20), primary = "original", ready = "rain_complete", ilp_facilities = 2, miss_budgets = c(0, 2), exhaustive_joint_states = 1e4, bootstrap = 50, seed = 1)
+  r <- suppressMessages(hg_certification_supplement(env, co, cfg, D, oc))
+  expect_true(all(c("nominal_attainability", "miss_budgets", "outcome_evidence", "leave_one_storm_out", "recurrence", "recurrence_frequency") %in% names(r)))
+  if (!is.null(r$solver_benchmark)) { expect_equal(r$solver_benchmark$decomposed, r$solver_benchmark$certified); expect_equal(r$solver_benchmark$monolithic, r$solver_benchmark$certified) }
+  if (!is.null(r$nominal_outside)) { expect_false(any(r$nominal_outside$attainable)); expect_true(all(r$nominal_outside$ilp_agree & r$nominal_outside$replay_agree, na.rm = TRUE))
+    x <- r$nominal_outside[!is.na(r$nominal_outside$exhaustive_min), ]; expect_true(all(x$exhaustive_min == x$lower_rank & x$exhaustive_max == x$upper_rank)) }
+  expect_equal(nrow(r$miss_budgets), 2 * 2 * 2); expect_equal(r$recurrence_frequency$storms, 2)
 })
